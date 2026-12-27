@@ -184,16 +184,19 @@ for (const ind of industryDetailPages) {
 for (const post of blogPosts) {
   routes.push({
     path: `/blog/${post.slug}`,
-    title: `${post.title} | Syed Ahmad Digital`,
-    description: post.excerpt,
+    title: `${post.seoTitle || post.title} | Syed Ahmad Digital`,
+    description: post.seoDescription || post.excerpt,
     h1: post.title,
     intro: post.excerpt,
     parent: ['/blog', 'Blog'],
     priority: '0.6',
     changefreq: 'monthly',
     ogType: 'article',
+    ogImage: post.coverImage ? `${SITE}${post.coverImage}` : undefined,
     schemaType: 'Article',
+    articleSection: post.category,
     publishedAt: post.publishedAt,
+    updatedAt: post.updatedAt || post.publishedAt,
   })
 }
 
@@ -360,7 +363,11 @@ function jsonLdFor(route) {
       headline: route.h1,
       description: route.description,
       url,
+      ...(route.ogImage ? { image: route.ogImage } : {}),
+      ...(route.articleSection ? { articleSection: route.articleSection } : {}),
+      mainEntityOfPage: { '@type': 'WebPage', '@id': url },
       ...(route.publishedAt ? { datePublished: route.publishedAt } : {}),
+      ...(route.updatedAt ? { dateModified: route.updatedAt } : {}),
       author: { '@id': `${SITE}/#person` },
       publisher: { '@id': `${SITE}/#organization` },
     })
@@ -458,6 +465,16 @@ function renderRoute(template, route) {
     /<meta name="twitter:description"[^>]*>/,
     `<meta name="twitter:description" content="${esc(route.description)}" />`,
   )
+  if (route.ogImage) {
+    html = html.replace(
+      /<meta property="og:image"[^>]*>/,
+      `<meta property="og:image" content="${esc(route.ogImage)}" />`,
+    )
+    html = html.replace(
+      /<meta name="twitter:image"[^>]*>/,
+      `<meta name="twitter:image" content="${esc(route.ogImage)}" />`,
+    )
+  }
 
   // Replace homepage JSON-LD block cleanly with focused route-specific JSON-LD
   html = html.replace(
