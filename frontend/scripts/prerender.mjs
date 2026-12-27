@@ -1,28 +1,29 @@
-// Build-time prerender for SEO.
+// Build-time static prerender for technical SEO.
 //
-// The site is a React SPA, so without this step every URL serves the
-// homepage <head> (same title, canonical pointing at "/") and Google
-// treats inner pages as copies of the homepage. This script runs after
-// `vite build` and writes a static index.html for every real route with:
-//   - unique <title>, meta description, canonical (its own URL), OG/Twitter
-//   - Organization + WebPage + BreadcrumbList JSON-LD
-//   - crawlable static content (nav links, H1, intro) inside #root,
-//     which React replaces as soon as the app loads
-// It also regenerates dist/sitemap.xml from the same route list so the
-// sitemap can never drift from the pages that actually exist.
+// Runs automatically after `vite build`:
+//   1. Injects semantic, crawlable initial HTML into dist/index.html (/) so crawlers
+//      reading raw HTML immediately see H1, services, work and navigation links.
+//   2. Writes a dedicated static index.html for every real public route and legacy alias
+//      with unique <title>, meta description, self-referencing canonical, OG/Twitter tags,
+//      focused JSON-LD (@graph: WebSite, Organization, WebPage, BreadcrumbList, plus
+//      Service, Article or Person where applicable), and crawlable semantic HTML.
+//   3. Enforces `noindex, nofollow` on draft legal pages and excludes them (and alias/filter
+//      URLs) from both dist/sitemap.xml and public/sitemap.xml.
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { brand, projects } from '../src/data.js'
+import { brand, projects, services, studioShowcaseItems } from '../src/data.js'
 import { serviceDetailPages } from '../src/data/serviceDetails.js'
 import { industryDetailPages } from '../src/data/industriesCatalog.js'
 import { blogPosts } from '../src/data/blogPosts.js'
 import { legalPages } from '../src/data/legalPages.js'
 
 const SITE = brand.website // https://syedahmad.site
-const distDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist')
+const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const distDir = path.join(rootDir, 'dist')
+const publicDir = path.join(rootDir, 'public')
 
 const esc = (s = '') =>
   String(s)
@@ -31,31 +32,27 @@ const esc = (s = '') =>
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
 
-// Main navigation shown in the static fallback so crawlers (and sitelink
-// generation) see the site hierarchy without running JavaScript.
 const NAV_LINKS = [
   ['/', 'Home'],
   ['/services', 'Services'],
-  ['/work', 'Our Work & Portfolio'],
-  ['/industries', 'Industries We Serve'],
+  ['/work', 'Work'],
+  ['/industries', 'Industries'],
   ['/ai-automation', 'AI & Automation'],
-  ['/about', 'About Syed Ahmad'],
+  ['/about', 'About'],
   ['/team', 'Our Team'],
-  ['/blog', 'Blog & Insights'],
-  ['/contact', 'Contact Syed Ahmad Digital'],
+  ['/blog', 'Blog'],
+  ['/contact', 'Contact'],
 ]
 
-// Route definitions. Titles/descriptions mirror the client-side <SEO>
-// component so the static HTML and the hydrated page agree.
 const routes = [
   {
     path: '/services',
-    title: 'Services — Web Development, Design, SEO & AI Automation | Syed Ahmad Digital',
+    title: 'Services | Web Development, Design, SEO & AI Automation | Syed Ahmad Digital',
     description:
-      'Explore Syed Ahmad Digital services: website development, custom software, e-commerce, UI/UX design, local & technical SEO, digital marketing and AI automation by the Syed Ahmad agency in Multan, Pakistan.',
-    h1: 'Our Services',
+      'Explore Syed Ahmad Digital services: website development, custom software, e-commerce, UI/UX design, local & technical SEO, digital marketing and AI automation in Multan, Pakistan.',
+    h1: 'Digital services for modern businesses.',
     intro:
-      'From custom development and creative design to intelligent automation and digital marketing, explore the services that support your business at Syed Ahmad Digital.',
+      'From custom website development and software engineering to graphic design, SEO and practical AI automation, explore services from Syed Ahmad Digital in Multan, Pakistan.',
     priority: '0.9',
     changefreq: 'monthly',
   },
@@ -64,75 +61,79 @@ const routes = [
     title: 'AI & Business Automation Services | Syed Ahmad Digital',
     description:
       'Automate repetitive work and give your team time to grow. Grounded AI assistants, WhatsApp automation, n8n workflows and CRM integrations by Syed Ahmad Digital.',
-    h1: 'AI & Business Automation',
+    h1: 'Automate repetitive work. Give your team time to grow.',
     intro:
-      'AI assistants, WhatsApp automation, n8n workflows and CRM integrations that remove repetitive work from your business.',
+      'AI assistants, WhatsApp Business automation, n8n workflows and CRM integrations connecting your existing tools with clear human oversight.',
     priority: '0.9',
     changefreq: 'monthly',
+    schemaType: 'Service',
+    serviceType: 'AI & Business Automation',
   },
   {
     path: '/work',
-    title: 'Our Work & Portfolio — Websites by Syed Ahmad | Syed Ahmad Digital',
+    title: 'Our Work & Portfolio | Websites by Syed Ahmad | Syed Ahmad Digital',
     description:
-      'See websites and digital products built by Syed Ahmad Digital, including UMI’Z WORLD (Laila Shamsi), Grit Digital and Pulse Social — real projects with live results.',
-    h1: 'Explore Our Work',
+      'See websites and digital products built by Syed Ahmad Digital, including UMI’Z WORLD (Laila Shamsi), Grit Digital and Pulse Social: real projects with live results.',
+    h1: 'Explore our work.',
     intro:
-      'Real websites and products designed and built by Syed Ahmad Digital for clinics, restaurants, fashion, agencies and growing businesses.',
+      'Websites, e-commerce storefronts and full-stack digital products engineered by Syed Ahmad Digital for clients in Pakistan and worldwide.',
     priority: '0.9',
     changefreq: 'weekly',
   },
   {
     path: '/industries',
-    title: 'Industries We Serve — Clinics, Restaurants, Real Estate & More | Syed Ahmad Digital',
+    title: 'Industries We Serve | Clinics, Restaurants, Real Estate & More | Syed Ahmad Digital',
     description:
       'Digital solutions for every industry. Explore 24 business sectors Syed Ahmad Digital can support across websites, custom software, design, SEO and AI automation.',
-    h1: 'Industries We Serve',
+    h1: 'Digital solutions for every industry.',
     intro:
-      'Websites, software, design, SEO and AI automation tailored to your industry — from dental clinics and restaurants to real estate and retail.',
+      'Tailored website development, software systems, local SEO and workflow automation for dental clinics, restaurants, real estate agencies, retail brands and more.',
     priority: '0.8',
     changefreq: 'monthly',
   },
   {
     path: '/about',
-    title: 'About Syed Ahmad — Founder-Led Digital Agency in Multan | Syed Ahmad Digital',
+    title: 'About Syed Ahmad | Founder-Led Digital Agency in Multan | Syed Ahmad Digital',
     description:
-      'Meet Syed Ahmad Digital — a founder-led digital agency based in Multan, Pakistan delivering websites, custom software, design, SEO and AI automation. Founded by Syed Ahmad Mohayyudin.',
-    h1: 'About Syed Ahmad Digital',
+      'Meet Syed Ahmad Digital, a founder-led digital agency based in Multan, Pakistan delivering websites, custom software, design, SEO and AI automation. Founded by Syed Ahmad Mohayyudin.',
+    h1: 'Meet Syed Ahmad Digital.',
     intro:
-      'Syed Ahmad Digital is a founder-led agency in Multan, Pakistan. Founder Syed Ahmad Mohayyudin builds websites, custom software, design, SEO and AI automation for businesses locally and worldwide.',
+      'Syed Ahmad Digital is a founder-led digital agency based in Multan, Pakistan. Founder & Lead Developer Syed Ahmad Mohayyudin delivers websites, custom software, graphic design, SEO and AI automation.',
     priority: '0.8',
     changefreq: 'monthly',
+    schemaType: 'Person',
   },
   {
     path: '/team',
-    title: 'Our Team — The People Behind Syed Ahmad Digital | Syed Ahmad Digital',
+    title: 'Our Team | The People Behind Syed Ahmad Digital',
     description:
       'The people behind Syed Ahmad Digital. Founder-led development by Syed Ahmad Mohayyudin with transparent project-based specialist collaboration.',
-    h1: 'Our Team',
+    h1: 'The people behind our work.',
     intro:
-      'Founder-led development by Syed Ahmad Mohayyudin, with transparent project-based specialist collaboration when a project needs it.',
+      'Founder-led engineering by Syed Ahmad Mohayyudin in Multan, Pakistan, paired with vetted project-based specialists whenever a scope requires them.',
     priority: '0.7',
     changefreq: 'monthly',
+    schemaType: 'Person',
   },
   {
     path: '/blog',
-    title: 'Blog & Insights — Web, SEO and AI Guides | Syed Ahmad Digital',
+    title: 'Blog & Insights | Web, SEO and AI Guides | Syed Ahmad Digital',
     description:
       'Practical guides on fast web development, AI workflow automation and local SEO from Syed Ahmad Digital.',
-    h1: 'Insights & Blog',
+    h1: 'Insights & Blog.',
     intro:
-      'Practical guides on fast websites, local SEO and AI automation for clinics, restaurants and growing businesses.',
+      'Practical articles on fast websites, local SEO and business workflow automation from Syed Ahmad Digital.',
     priority: '0.7',
     changefreq: 'weekly',
   },
   {
     path: '/contact',
-    title: 'Contact Syed Ahmad Digital — Start Your Project | Syed Ahmad Digital',
+    title: 'Contact Syed Ahmad Digital | Tell Us About Your Project',
     description:
-      'Start a web development, custom software, design, SEO or AI automation project with Syed Ahmad Digital. Message Syed Ahmad on WhatsApp or email for a free quote.',
-    h1: 'Contact Us',
+      'Tell us about your website, custom software, design, SEO or AI automation project. Connect with Syed Ahmad Digital in Multan, Pakistan via form, WhatsApp or email.',
+    h1: 'Tell us about your project.',
     intro:
-      'Tell Syed Ahmad Digital about your project — website, custom software, design, SEO or AI automation — and get a clear next step.',
+      'Share your website development, software, graphic design, SEO or AI automation goals with Syed Ahmad Digital in Multan, Pakistan.',
     priority: '0.9',
     changefreq: 'monthly',
   },
@@ -153,16 +154,16 @@ for (const page of serviceDetailPages) {
   })
 }
 
-for (const project of projects) {
+for (const project of [...projects, ...studioShowcaseItems]) {
   const slug = project.slug || project._id
   routes.push({
     path: `/work/${slug}`,
-    title: `${project.title} — Portfolio | Syed Ahmad Digital`,
+    title: `${project.title} | Portfolio | Syed Ahmad Digital`,
     description: project.shortDescription || project.workSummary || project.goal,
     h1: project.title,
     intro: project.workSummary || project.shortDescription || project.goal,
-    parent: ['/work', 'Our Work'],
-    priority: '0.7',
+    parent: ['/work', 'Work'],
+    priority: project.isClientWork === false ? '0.5' : '0.7',
     changefreq: 'monthly',
   })
 }
@@ -183,13 +184,14 @@ for (const ind of industryDetailPages) {
 for (const post of blogPosts) {
   routes.push({
     path: `/blog/${post.slug}`,
-    title: `${post.title} | Syed Ahmad Digital Blog`,
+    title: `${post.title} | Syed Ahmad Digital`,
     description: post.excerpt,
     h1: post.title,
     intro: post.excerpt,
     parent: ['/blog', 'Blog'],
     priority: '0.6',
     changefreq: 'monthly',
+    ogType: 'article',
     schemaType: 'Article',
     publishedAt: post.publishedAt,
   })
@@ -208,10 +210,8 @@ for (const doc of Object.values(legalPages)) {
   })
 }
 
-// Alias/legacy slugs the app resolves client-side. Prerender them too so a
-// direct visit or refresh works without the old SPA catch-all rewrite, but
-// point their canonical at the main slug so Google indexes one URL only.
-// They are excluded from the sitemap.
+// Alias/legacy slugs: prerendered for direct refresh without SPA catch-all,
+// canonicalized to their primary URL and excluded from sitemap.xml.
 const aliasRoutes = []
 for (const page of serviceDetailPages) {
   for (const alias of page.aliases || []) {
@@ -246,17 +246,25 @@ for (const project of projects) {
     aliasRoutes.push({
       path: `/work/${legacy}`,
       canonicalPath: `/work/${slug}`,
-      title: `${project.title} — Portfolio | Syed Ahmad Digital`,
+      title: `${project.title} | Portfolio | Syed Ahmad Digital`,
       description: project.shortDescription || project.workSummary || project.goal,
       h1: project.title,
       intro: project.workSummary || project.shortDescription || project.goal,
-      parent: ['/work', 'Our Work'],
+      parent: ['/work', 'Work'],
     })
   }
 }
 
+const SAME_AS = [
+  'https://www.linkedin.com/in/syed-ahmad-mohayyudin',
+  'https://github.com/syedahmaddigital',
+  'https://github.com/samagenticai',
+  'https://www.instagram.com/syedahmadmohayyudin/',
+  'https://www.fiverr.com/syedahmadmoh937',
+]
+
 function jsonLdFor(route) {
-  const url = `${SITE}${route.path}`
+  const url = `${SITE}${route.canonicalPath || route.path}`
   const crumbs = [
     { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE}/` },
   ]
@@ -277,10 +285,16 @@ function jsonLdFor(route) {
 
   const graph = [
     {
+      '@type': 'WebSite',
+      '@id': `${SITE}/#website`,
+      url: `${SITE}/`,
+      name: 'Syed Ahmad Digital',
+      publisher: { '@id': `${SITE}/#organization` },
+    },
+    {
       '@type': 'Organization',
       '@id': `${SITE}/#organization`,
       name: 'Syed Ahmad Digital',
-      alternateName: ['Syed Ahmad Agency', 'Syed Ahmad', 'syedahmad.site'],
       url: `${SITE}/`,
       logo: `${SITE}/logo-512.png`,
       email: brand.email,
@@ -292,13 +306,7 @@ function jsonLdFor(route) {
         addressRegion: 'Punjab',
         addressCountry: 'PK',
       },
-      sameAs: [
-        'https://www.linkedin.com/in/syed-ahmad-mohayyudin',
-        'https://github.com/syedahmaddigital',
-        'https://github.com/samagenticai',
-        'https://www.instagram.com/syedahmadmohayyudin/',
-        'https://www.fiverr.com/syedahmadmoh937',
-      ],
+      sameAs: SAME_AS,
     },
     {
       '@type': 'WebPage',
@@ -315,6 +323,24 @@ function jsonLdFor(route) {
       itemListElement: crumbs,
     },
   ]
+
+  if (route.schemaType === 'Person' || route.schemaType === 'Article') {
+    graph.push({
+      '@type': 'Person',
+      '@id': `${SITE}/#person`,
+      name: 'Syed Ahmad Mohayyudin',
+      jobTitle: 'Founder & Lead Developer',
+      url: `${SITE}/about`,
+      worksFor: { '@id': `${SITE}/#organization` },
+      address: {
+        '@type': 'PostalAddress',
+        addressLocality: 'Multan',
+        addressRegion: 'Punjab',
+        addressCountry: 'PK',
+      },
+      sameAs: SAME_AS,
+    })
+  }
 
   if (route.schemaType === 'Service') {
     graph.push({
@@ -343,9 +369,35 @@ function jsonLdFor(route) {
   return JSON.stringify({ '@context': 'https://schema.org', '@graph': graph })
 }
 
+function homepageStaticContent() {
+  const nav = NAV_LINKS.map(
+    ([href, label]) => `<li><a href="${href}" style="color:#E8EDF5">${esc(label)}</a></li>`,
+  ).join('')
+  const serviceLinks = services
+    .map((s) => `<li><a href="/services/${s.slug}" style="color:#22D3EE">${esc(s.title)}</a>: ${esc(s.description)}</li>`)
+    .join('')
+  const projectLinks = projects
+    .filter((p) => p.featured !== false)
+    .slice(0, 3)
+    .map((p) => `<li><a href="/work/${p.slug || p._id}" style="color:#22D3EE">${esc(p.title)}</a> (${esc(p.category)}): ${esc(p.shortDescription)}</li>`)
+    .join('')
+
+  return `<div style="background:#080F1C;color:#E8EDF5;min-height:100vh;font-family:Inter,system-ui,sans-serif;padding:24px">
+<header><a href="/" style="color:#fff;font-weight:800;text-decoration:none">Syed Ahmad Digital</a>
+<nav aria-label="Primary navigation"><ul style="display:flex;flex-wrap:wrap;gap:16px;list-style:none;padding:0">${nav}</ul></nav></header>
+<main>
+<section><h1>Digital experiences. Smarter automation. Real business growth.</h1>
+<p>Syed Ahmad Digital is a founder-led agency in Multan, Pakistan offering website development, custom software development, AI automation, SEO services and graphic design for businesses locally and worldwide.</p>
+<p><a href="/contact" style="color:#22D3EE">Start a Project</a> | <a href="/work" style="color:#E8EDF5">Explore Our Work</a></p></section>
+<section><h2>Selected Work</h2><ul>${projectLinks}</ul></section>
+<section><h2>Services in Multan, Pakistan &amp; Worldwide</h2><ul>${serviceLinks}</ul></section>
+</main>
+<footer><p>Syed Ahmad Digital, Multan, Pakistan. Email: ${esc(brand.email)} | WhatsApp: ${esc(brand.whatsappNumber)}</p></footer></div>`
+}
+
 function staticContent(route) {
   const nav = NAV_LINKS.map(
-    ([href, label]) => `<li><a href="${href}">${esc(label)}</a></li>`,
+    ([href, label]) => `<li><a href="${href}" style="color:#E8EDF5">${esc(label)}</a></li>`,
   ).join('')
   const crumb = route.parent
     ? `<p><a href="/">Home</a> / <a href="${route.parent[0]}">${esc(route.parent[1])}</a> / ${esc(route.h1)}</p>`
@@ -354,9 +406,9 @@ function staticContent(route) {
 <header><a href="/" style="color:#fff;font-weight:800;text-decoration:none">Syed Ahmad Digital</a>
 <nav aria-label="Primary navigation"><ul style="display:flex;flex-wrap:wrap;gap:16px;list-style:none;padding:0">${nav}</ul></nav></header>
 <main>${crumb}<h1>${esc(route.h1)}</h1><p>${esc(route.intro)}</p>
-<p>Syed Ahmad Digital is a founder-led web development, design, SEO and AI automation agency in Multan, Pakistan, founded by Syed Ahmad Mohayyudin. <a href="/contact">Contact Syed Ahmad Digital</a> to start your project.</p></main>
+<p>Syed Ahmad Digital is a founder-led website development, software development, graphic design, SEO services and AI automation agency based in Multan, Pakistan. <a href="/contact" style="color:#22D3EE">Tell us about your project</a>.</p></main>
 <footer><nav aria-label="Footer navigation"><ul style="display:flex;flex-wrap:wrap;gap:16px;list-style:none;padding:0">${nav}</ul></nav>
-<p>© Syed Ahmad Digital — syedahmad.site</p></footer></div>`
+<p>Syed Ahmad Digital | syedahmad.site</p></footer></div>`
 }
 
 function renderRoute(template, route) {
@@ -368,16 +420,20 @@ function renderRoute(template, route) {
     /<meta name="description"[^>]*>/,
     `<meta name="description" content="${esc(route.description)}" />`,
   )
-  if (route.noIndex) {
-    html = html.replace(
-      /<meta name="robots"[^>]*>/,
-      '<meta name="robots" content="noindex, nofollow" />',
-    )
-  }
+  html = html.replace(
+    /<meta name="robots"[^>]*>/,
+    `<meta name="robots" content="${route.noIndex ? 'noindex, nofollow' : 'index, follow'}" />`,
+  )
   html = html.replace(
     /<link rel="canonical"[^>]*>/,
     `<link rel="canonical" href="${url}" />`,
   )
+  if (route.ogType) {
+    html = html.replace(
+      /<meta property="og:type"[^>]*>/,
+      `<meta property="og:type" content="${esc(route.ogType)}" />`,
+    )
+  }
   html = html.replace(
     /<meta property="og:url"[^>]*>/,
     `<meta property="og:url" content="${url}" />`,
@@ -403,27 +459,35 @@ function renderRoute(template, route) {
     `<meta name="twitter:description" content="${esc(route.description)}" />`,
   )
 
-  // Route-specific structured data (Organization, WebPage, BreadcrumbList…)
+  // Replace homepage JSON-LD block cleanly with focused route-specific JSON-LD
   html = html.replace(
-    '</head>',
-    `  <script type="application/ld+json">${jsonLdFor(route)}</script>\n</head>`,
+    /<script type="application\/ld\+json">[\s\S]*?<\/script>/,
+    `<script type="application/ld+json">${jsonLdFor(route)}</script>`,
   )
 
-  // Crawlable static content; React replaces #root on load.
+  // Crawlable static content; React replaces #root on mount.
   html = html.replace('<div id="root"></div>', `<div id="root">${staticContent(route)}</div>`)
 
   return html
 }
 
-const template = await readFile(path.join(distDir, 'index.html'), 'utf8')
+const rawTemplate = await readFile(path.join(distDir, 'index.html'), 'utf8')
 
+// 1. Prerender inner routes and legacy aliases from the clean template
 for (const route of [...routes, ...aliasRoutes]) {
   const dir = path.join(distDir, route.path)
   await mkdir(dir, { recursive: true })
-  await writeFile(path.join(dir, 'index.html'), renderRoute(template, route))
+  await writeFile(path.join(dir, 'index.html'), renderRoute(rawTemplate, route))
 }
 
-// Regenerate sitemap.xml from published indexable routes only (excludes drafts & noIndex pages).
+// 2. Inject crawlable initial HTML into homepage dist/index.html too
+const homeHtml = rawTemplate.replace(
+  '<div id="root"></div>',
+  `<div id="root">${homepageStaticContent()}</div>`,
+)
+await writeFile(path.join(distDir, 'index.html'), homeHtml)
+
+// 3. Generate sitemap.xml from published indexable canonical routes only
 const today = new Date().toISOString().slice(0, 10)
 const sitemapEntries = [
   { path: '/', priority: '1.0', changefreq: 'weekly' },
@@ -440,7 +504,8 @@ ${sitemapEntries
 </urlset>
 `
 await writeFile(path.join(distDir, 'sitemap.xml'), sitemap)
+await writeFile(path.join(publicDir, 'sitemap.xml'), sitemap)
 
 console.log(
-  `Prerendered ${routes.length} routes + ${aliasRoutes.length} alias routes + sitemap.xml (${sitemapEntries.length} URLs)`,
+  `Prerendered homepage + ${routes.length} routes + ${aliasRoutes.length} alias routes + sitemap.xml (${sitemapEntries.length} indexable URLs)`,
 )

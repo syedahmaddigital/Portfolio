@@ -9,7 +9,7 @@ export function BlogPage() {
   return (
     <>
       <SEO
-        title="Blog & Insights — Web, SEO and AI Guides"
+        title="Blog & Insights | Web, SEO and AI Guides"
         path="/blog"
         description="Practical guides on fast web development, AI workflow automation and local SEO from Syed Ahmad Digital."
       />
@@ -91,6 +91,40 @@ export function BlogPostPage() {
         title={post.title}
         path={`/blog/${post.slug}`}
         description={post.excerpt}
+        type="article"
+        jsonLd={[
+          {
+            '@context': 'https://schema.org',
+            '@type': 'Article',
+            headline: post.title,
+            description: post.excerpt,
+            url: `https://syedahmad.site/blog/${post.slug}`,
+            ...(post.publishedAt ? { datePublished: post.publishedAt } : {}),
+            author: {
+              '@type': 'Person',
+              name: 'Syed Ahmad Mohayyudin',
+              url: 'https://syedahmad.site/about',
+            },
+            publisher: {
+              '@type': 'Organization',
+              name: 'Syed Ahmad Digital',
+              url: 'https://syedahmad.site/',
+              logo: {
+                '@type': 'ImageObject',
+                url: 'https://syedahmad.site/logo-512.png',
+              },
+            },
+          },
+          {
+            '@context': 'https://schema.org',
+            '@type': 'BreadcrumbList',
+            itemListElement: [
+              { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://syedahmad.site/' },
+              { '@type': 'ListItem', position: 2, name: 'Blog', item: 'https://syedahmad.site/blog' },
+              { '@type': 'ListItem', position: 3, name: post.title, item: `https://syedahmad.site/blog/${post.slug}` },
+            ],
+          },
+        ]}
       />
 
       <PageHeader

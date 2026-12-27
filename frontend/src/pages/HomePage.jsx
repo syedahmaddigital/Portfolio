@@ -1,6 +1,6 @@
 import { Suspense, lazy } from 'react'
 import { Hero, Portfolio } from '../components/HeroAndPortfolio.jsx'
-import SEO from '../components/ui/SEO.jsx'
+import SEO, { DEFAULT_HOME_DESCRIPTION } from '../components/ui/SEO.jsx'
 
 const HomeBelowFold = lazy(() => import('../components/HomeBelowFold.jsx'))
 
@@ -9,7 +9,7 @@ export default function HomePage({ projects, onRequestQuote }) {
     <>
       <SEO
         path="/"
-        description="Syed Ahmad Digital is a founder-led development, design, digital marketing and AI automation agency based in Multan, Pakistan serving businesses worldwide."
+        description={DEFAULT_HOME_DESCRIPTION}
       />
       <Hero />
       <Portfolio projects={projects} onRequestQuote={onRequestQuote} />

@@ -5,6 +5,7 @@ import CtaSection from '../components/ui/CtaSection.jsx'
 import PageHeader from '../components/ui/PageHeader.jsx'
 import SEO from '../components/ui/SEO.jsx'
 import {
+  brand,
   portfolioFilterCategories,
   projects as fallbackProjects,
   studioShowcaseItems,
@@ -90,7 +91,7 @@ export function WorkPage({ projects = fallbackProjects }) {
             ? `${activeCategoryMeta.label} | Work`
             : 'Our Work & Portfolio | Websites by Syed Ahmad'
         }
-        path={rawCategory !== 'all' ? `/work?category=${rawCategory}` : '/work'}
+        path="/work"
         description="See websites and digital products built by Syed Ahmad Digital, including UMI’Z WORLD (Laila Shamsi), Grit Digital and Pulse Social: real projects with live results."
       />
 
@@ -362,9 +363,23 @@ export function ProjectDetailPage({ projects = fallbackProjects }) {
   return (
     <>
       <SEO
-        title={project.title}
+        title={`${project.title} | Portfolio`}
         path={`/work/${project.slug || project._id}`}
         description={project.shortDescription || project.workSummary || project.goal}
+        jsonLd={{
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Home', item: `${brand.website}/` },
+            { '@type': 'ListItem', position: 2, name: 'Work', item: `${brand.website}/work` },
+            {
+              '@type': 'ListItem',
+              position: 3,
+              name: project.title,
+              item: `${brand.website}/work/${project.slug || project._id}`,
+            },
+          ],
+        }}
       />
 
       <PageHeader

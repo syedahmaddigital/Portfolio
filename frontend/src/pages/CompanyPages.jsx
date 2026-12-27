@@ -443,7 +443,7 @@ export function TeamPage() {
   return (
     <>
       <SEO
-        title="Our Team — The People Behind Syed Ahmad Digital"
+        title="Our Team | The People Behind Syed Ahmad Digital"
         path="/team"
         description="The people behind Syed Ahmad Digital. Founder-led development by Syed Ahmad Mohayyudin with transparent project-based specialist collaboration."
         jsonLd={schemas}

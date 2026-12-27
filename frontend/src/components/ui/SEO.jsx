@@ -1,6 +1,10 @@
 import { useEffect } from 'react'
 import { brand } from '../../data.js'
 
+export const DEFAULT_HOME_TITLE = `${brand.name} | Web Development & AI Automation`
+export const DEFAULT_HOME_DESCRIPTION =
+  'Explore web development, custom software, AI automation, SEO and digital design services from Syed Ahmad Digital in Multan, Pakistan.'
+
 function setMeta(selector, attrName, attrVal, content) {
   let el = document.head.querySelector(selector)
   if (!el) {
@@ -11,11 +15,19 @@ function setMeta(selector, attrName, attrVal, content) {
   el.setAttribute('content', content)
 }
 
+function normalizeCanonicalPath(path = '/') {
+  const withoutQuery = String(path || '/').split('?')[0].split('#')[0]
+  const withLeading = withoutQuery.startsWith('/') ? withoutQuery : `/${withoutQuery}`
+  if (withLeading === '/') return '/'
+  return withLeading.replace(/\/+$/, '')
+}
+
 export default function SEO({
   title,
-  description = brand.tagline,
+  description = DEFAULT_HOME_DESCRIPTION,
   path = '/',
   image = `${brand.website}/og-image.jpg`,
+  type = 'website',
   noIndex = false,
   jsonLd = null,
 }) {
@@ -23,16 +35,20 @@ export default function SEO({
 
   useEffect(() => {
     const fullTitle = title
-      ? `${title} | ${brand.name}`
-      : `${brand.name} | Web Development, Design, Marketing & AI Automation`
-    const normalizedPath = path.startsWith('/') ? path : `/${path}`
-    const canonicalUrl = `${brand.website}${normalizedPath === '/' ? '/' : normalizedPath}`
+      ? title.includes(brand.name)
+        ? title
+        : `${title} | ${brand.name}`
+      : DEFAULT_HOME_TITLE
+
+    const cleanPath = normalizeCanonicalPath(path)
+    const canonicalUrl = `${brand.website}${cleanPath}`
 
     document.title = fullTitle
 
     setMeta('meta[name="description"]', 'name', 'description', description)
     setMeta('meta[name="robots"]', 'name', 'robots', noIndex ? 'noindex, nofollow' : 'index, follow')
 
+    setMeta('meta[property="og:type"]', 'property', 'og:type', type)
     setMeta('meta[property="og:title"]', 'property', 'og:title', fullTitle)
     setMeta('meta[property="og:description"]', 'property', 'og:description', description)
     setMeta('meta[property="og:url"]', 'property', 'og:url', canonicalUrl)
@@ -74,7 +90,7 @@ export default function SEO({
     return () => {
       created.forEach((node) => node.remove())
     }
-  }, [title, description, path, image, noIndex, serializedJsonLd])
+  }, [title, description, path, image, type, noIndex, serializedJsonLd])
 
   return null
 }
