@@ -1,5 +1,6 @@
 const API = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '')
 const FORMSPREE_URL = (import.meta.env.VITE_FORMSPREE_URL ?? '').trim()
+export const MEETING_BOOKING_URL = (import.meta.env.VITE_BOOKING_URL ?? '').trim()
 
 export const hasRemoteContactApi = Boolean(FORMSPREE_URL || API)
 

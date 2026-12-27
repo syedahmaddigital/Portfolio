@@ -55,6 +55,23 @@ function ChevronIcon({ open = false }) {
   )
 }
 
+function DiagonalArrow({ className = 'h-3.5 w-3.5' }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M4.5 11.5 11.5 4.5M5.5 4.5h6v6" />
+    </svg>
+  )
+}
+
 export default function Footer() {
   const [openGroup, setOpenGroup] = useState(null)
 
@@ -69,8 +86,8 @@ export default function Footer() {
     >
       <div className="mx-auto w-full max-w-7xl">
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-10 lg:grid-cols-12">
-          {/* Column 1: Agency Identity & Short Introduction */}
-          <div className="space-y-3.5 md:col-span-2 lg:col-span-4 lg:space-y-5">
+          {/* Column 1: Syed Ahmad Digital (Logo, Short Introduction & Existing Social Links) */}
+          <div className="space-y-4 md:col-span-2 lg:col-span-4 lg:space-y-5">
             <Link
               to="/"
               className="inline-flex items-center gap-2.5 text-left sm:gap-3"
@@ -95,29 +112,45 @@ export default function Footer() {
               </span>
             </Link>
 
-            <p className="max-w-xs text-[14px] leading-[1.6] text-[#98A2B3] sm:text-[14.5px] sm:leading-[1.68]">
-              Founder-led development, design, digital marketing and AI automation agency in Multan, Pakistan, serving ambitious businesses worldwide.
+            <p className="max-w-xs text-[14px] leading-[1.62] text-[#98A2B3] sm:text-[14.5px] sm:leading-[1.68]">
+              Founder-led web development, custom software, design, SEO and AI automation agency based in Multan, Pakistan, serving businesses worldwide.
             </p>
+
+            <div className="flex items-center gap-3 pt-0.5">
+              {brand.socials.map((soc) => (
+                <a
+                  key={soc.id}
+                  href={soc.href}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={soc.label}
+                  title={soc.label}
+                  className="grid h-10 w-10 place-content-center rounded-[9px] border border-[rgba(255,255,255,0.10)] text-[#98A2B3] transition-colors duration-200 hover:border-[#22D3EE]/50 hover:text-[#22D3EE]"
+                >
+                  <SocialIcon id={soc.id} />
+                </a>
+              ))}
+            </div>
           </div>
 
-          {/* Mobile Expandable Link Groups (< md) */}
+          {/* Mobile Compact Expandable Link Groups (< md) */}
           <div className="divide-y divide-[rgba(255,255,255,0.10)] border-y border-[rgba(255,255,255,0.10)] md:hidden">
             <div>
               <button
                 type="button"
-                aria-expanded={openGroup === 'navigation'}
-                aria-controls="footer-nav-links"
-                onClick={() => toggleGroup('navigation')}
+                aria-expanded={openGroup === 'company'}
+                aria-controls="footer-company-links"
+                onClick={() => toggleGroup('company')}
                 className="flex min-h-[48px] w-full items-center justify-between py-3 text-left"
               >
                 <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-[#22D3EE]">
-                  Navigation
+                  Company
                 </span>
-                <ChevronIcon open={openGroup === 'navigation'} />
+                <ChevronIcon open={openGroup === 'company'} />
               </button>
-              {openGroup === 'navigation' && (
-                <ul id="footer-nav-links" className="grid grid-cols-2 gap-x-4 gap-y-1 pb-4">
-                  {footerData.quickLinks.map((link) => (
+              {openGroup === 'company' && (
+                <ul id="footer-company-links" className="grid grid-cols-2 gap-x-4 gap-y-1 pb-4">
+                  {footerData.companyLinks.map((link) => (
                     <li key={link.to}>
                       <Link
                         to={link.to}
@@ -145,7 +178,7 @@ export default function Footer() {
                 <ChevronIcon open={openGroup === 'services'} />
               </button>
               {openGroup === 'services' && (
-                <ul id="footer-service-links" className="space-y-1 pb-4">
+                <ul id="footer-service-links" className="grid grid-cols-2 gap-x-4 gap-y-1 pb-4">
                   {footerData.serviceLinks.map((svc) => (
                     <li key={svc.to}>
                       <Link
@@ -161,13 +194,13 @@ export default function Footer() {
             </div>
           </div>
 
-          {/* Desktop Column 2: Navigation (md+) */}
+          {/* Column 2: Company (Desktop md+) */}
           <div className="hidden md:block lg:col-span-2">
             <h3 className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#22D3EE]">
-              Navigation
+              Company
             </h3>
             <ul className="mt-4 space-y-2.5">
-              {footerData.quickLinks.map((link) => (
+              {footerData.companyLinks.map((link) => (
                 <li key={link.to}>
                   <Link
                     to={link.to}
@@ -180,7 +213,7 @@ export default function Footer() {
             </ul>
           </div>
 
-          {/* Desktop Column 3: Services (md+) */}
+          {/* Column 3: Services (Desktop md+) */}
           <div className="hidden md:block lg:col-span-3">
             <h3 className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#22D3EE]">
               Services
@@ -199,73 +232,68 @@ export default function Footer() {
             </ul>
           </div>
 
-          {/* Column 4: Direct Contact Details (Always Easily Accessible) */}
+          {/* Column 4: Get in Touch (WhatsApp, Email, Location & Consultation CTA) */}
           <div className="lg:col-span-3">
             <h3 className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#22D3EE]">
-              Contact
+              Get in Touch
             </h3>
-            <div className="mt-3 space-y-2 text-[14px] text-[#98A2B3] md:mt-4 md:space-y-3">
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-1 md:block md:space-y-3">
-                <p>
-                  <a
-                    href={brand.whatsappHref}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex min-h-[36px] items-center text-[#FFFFFF] transition-colors duration-200 hover:text-[#22D3EE] md:min-h-0"
-                  >
-                    WhatsApp ↗
-                  </a>
-                </p>
-                <p>
-                  <a
-                    href={`mailto:${brand.email}`}
-                    className="inline-flex min-h-[36px] items-center break-all text-[#FFFFFF] transition-colors duration-200 hover:text-[#22D3EE] md:min-h-0"
-                  >
-                    {brand.email}
-                  </a>
-                </p>
-              </div>
-              <p className="text-[13px] leading-relaxed text-[#98A2B3] md:pt-1">
-                {brand.workingHours} · {brand.location}
+            <div className="mt-3 space-y-2.5 text-[14px] text-[#98A2B3] md:mt-4 md:space-y-3">
+              <p>
+                <a
+                  href={brand.whatsappHref}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 text-[#FFFFFF] transition-colors duration-200 hover:text-[#22D3EE] md:min-h-0"
+                >
+                  <span>WhatsApp ({brand.whatsappNumber})</span>
+                  <DiagonalArrow className="h-3.5 w-3.5" />
+                </a>
               </p>
+              <p>
+                <a
+                  href={`mailto:${brand.email}`}
+                  className="inline-flex min-h-[36px] items-center break-all text-[#FFFFFF] transition-colors duration-200 hover:text-[#22D3EE] md:min-h-0"
+                >
+                  {brand.email}
+                </a>
+              </p>
+              <p className="text-[13px] leading-relaxed text-[#98A2B3]">
+                {brand.location}
+              </p>
+
+              <div className="pt-2">
+                <Link
+                  to="/contact"
+                  className="group inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[10px] bg-[#22D3EE] px-4 py-2 text-[13.5px] font-semibold text-[#080F1C] transition-colors duration-200 hover:bg-[#47DEF2]"
+                >
+                  <span>Start a Consultation</span>
+                  <DiagonalArrow className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                </Link>
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Bottom Copyright, Verified Legal Links & Social Profiles */}
-        <div className="mt-7 flex flex-col items-start justify-between gap-4 border-t border-[rgba(255,255,255,0.10)] pt-6 md:mt-14 md:flex-row md:items-center md:pt-7">
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-2">
-            <p className="text-[12.5px] text-[#98A2B3] sm:text-[13px]">
-              © {new Date().getFullYear()} {brand.name}. All rights reserved.
-            </p>
-            <nav aria-label="Legal" className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-[#98A2B3]">
-              {footerData.legalLinks.map((item) => (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  className="inline-flex min-h-[36px] items-center transition-colors duration-200 hover:text-[#FFFFFF] md:min-h-0"
-                >
-                  {item.label}
-                </Link>
-              ))}
-            </nav>
-          </div>
+        {/* Bottom Row: Dynamic Copyright Year & Real Legal Routes */}
+        <div className="mt-8 flex flex-col items-start justify-between gap-3 border-t border-[rgba(255,255,255,0.10)] pt-6 md:mt-14 md:flex-row md:items-center md:pt-7">
+          <p className="text-[12.5px] text-[#98A2B3] sm:text-[13px]">
+            © {new Date().getFullYear()} {brand.name}. All rights reserved.
+          </p>
 
-          <div className="flex items-center gap-4">
-            {brand.socials.map((soc) => (
-              <a
-                key={soc.id}
-                href={soc.href}
-                target="_blank"
-                rel="noreferrer"
-                aria-label={soc.label}
-                title={soc.label}
-                className="grid h-10 w-10 place-content-center rounded-[8px] text-[#98A2B3] transition-colors duration-200 hover:text-[#22D3EE] md:h-auto md:w-auto"
+          <nav
+            aria-label="Legal"
+            className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[12.5px] text-[#98A2B3]"
+          >
+            {footerData.legalLinks.map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                className="inline-flex min-h-[36px] items-center transition-colors duration-200 hover:text-[#FFFFFF] md:min-h-0"
               >
-                <SocialIcon id={soc.id} />
-              </a>
+                {item.label}
+              </Link>
             ))}
-          </div>
+          </nav>
         </div>
       </div>
     </footer>

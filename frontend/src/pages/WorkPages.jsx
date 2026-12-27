@@ -394,6 +394,7 @@ export function ProjectDetailPage({ projects = fallbackProjects }) {
                 inquiryPreset: {
                   service: project.servicePreset || 'Website Development',
                   businessType: project.businessPreset || '',
+                  project: project.title,
                   message: `Interested in a project similar to ${project.title}.`,
                 },
               }}
@@ -638,6 +639,7 @@ export function ProjectDetailPage({ projects = fallbackProjects }) {
         preset={{
           service: project.servicePreset || 'Website Development',
           businessType: project.businessPreset || '',
+          project: project.title,
           message: `Interested in a build similar to ${project.title}.`,
         }}
       />

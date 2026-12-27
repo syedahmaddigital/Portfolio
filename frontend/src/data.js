@@ -612,47 +612,51 @@ export const faqs = [
   },
   {
     q: 'How long does a project usually take?',
-    a: 'Delivery timelines vary depending on project scope and complexity. After reviewing your brief, we outline a realistic milestone schedule tailored to your build.',
+    a: 'Delivery timelines depend on project scope and technical complexity. After reviewing your brief, we outline a realistic milestone schedule tailored to your build.',
   },
   {
     q: 'Do you work with international clients?',
-    a: 'Yes. We collaborate remotely with clients across Pakistan and worldwide, aligning updates and meetings with your time zone.',
+    a: 'Yes. We collaborate remotely with clients across Pakistan and worldwide, aligning updates and communication with your time zone.',
   },
   {
-    q: 'How do payments work?',
-    a: 'Payment milestones and preferred payment methods are agreed clearly in your written proposal before kickoff so everything stays transparent.',
+    q: 'Can you integrate AI chatbots or automation into our existing tools?',
+    a: 'Yes. We connect AI assistants and automated workflows with your website, WhatsApp Business, email, Google Sheets, calendars and compatible CRMs, with human review and handoff configured where needed.',
   },
   {
     q: 'Do you provide ongoing website maintenance?',
-    a: 'Yes. We offer ongoing updates, content changes, speed checks and technical care whenever you need support after launch.',
+    a: 'Yes. We offer ongoing updates, content changes, performance checks and technical support whenever you need help after launch.',
   },
   {
-    q: 'Do you help with domain and hosting setup?',
+    q: 'How does the payment process work?',
+    a: 'Payment milestones and preferred payment methods are agreed clearly in your written proposal before kickoff so everything stays transparent.',
+  },
+  {
+    q: 'Do you help with hosting and domain setup?',
     a: 'Yes. We guide you in selecting reliable domain and hosting options and handle the full deployment setup on accounts you control.',
   },
   {
     q: 'Who owns the website and code after launch?',
     a: 'Once the project is completed and settled, your website, source code and agreed project assets belong to you.',
   },
-  {
-    q: 'How do we get started?',
-    a: 'Send your project brief through the contact form or message us directly on WhatsApp, and we will follow up to plan the next step.',
-  },
 ]
 
 export const footerData = {
-  quickLinks: [
-    { to: '/', label: 'Home' },
-    { to: '/work', label: 'Work' },
-    { to: '/services', label: 'Services' },
-    { to: '/ai-automation', label: 'AI & Automation' },
-    { to: '/industries', label: 'Industries' },
+  companyLinks: [
     { to: '/about', label: 'About' },
-    { to: '/team', label: 'Our Team' },
+    { to: '/team', label: 'Team' },
+    { to: '/work', label: 'Work' },
+    { to: '/industries', label: 'Industries' },
     { to: '/blog', label: 'Blog' },
     { to: '/contact', label: 'Contact' },
   ],
-  serviceLinks: services.map((s) => ({ to: `/services/${s.slug}`, label: s.title })),
+  serviceLinks: [
+    { to: '/services/website-development', label: 'Web Development' },
+    { to: '/services/custom-software-development', label: 'Custom Software' },
+    { to: '/services/ecommerce-development', label: 'E-Commerce' },
+    { to: '/ai-automation', label: 'AI & Automation' },
+    { to: '/services/graphic-design', label: 'Graphic Design' },
+    { to: '/services/digital-marketing', label: 'SEO & Marketing' },
+  ],
   legalLinks: [
     { to: '/privacy-policy', label: 'Privacy Policy' },
     { to: '/terms-and-conditions', label: 'Terms & Conditions' },

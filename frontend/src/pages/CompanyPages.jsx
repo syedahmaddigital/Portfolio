@@ -591,9 +591,9 @@ export function ContactPage({ inquiryPreset }) {
   return (
     <>
       <SEO
-        title="Contact Syed Ahmad Digital — Start Your Project"
+        title="Contact Syed Ahmad Digital | Tell Us About Your Project"
         path="/contact"
-        description="Start a web development, custom software, design, SEO or AI automation project with Syed Ahmad Digital. Message Syed Ahmad on WhatsApp or email for a free quote."
+        description="Tell us about your website, custom software, design, SEO or AI automation project. Connect with Syed Ahmad Digital in Multan, Pakistan via form, WhatsApp or email."
       />
 
       <PageHeader
@@ -601,9 +601,9 @@ export function ContactPage({ inquiryPreset }) {
           { label: 'Home', to: '/' },
           { label: 'Contact' },
         ]}
-        eyebrow="Contact"
-        title="Start a conversation."
-        description="Share your project requirements or reach out directly on WhatsApp or email. Available Mon to Sat, 10:00 AM to 10:00 PM PKT."
+        eyebrow="Consultation"
+        title="Tell us about your project."
+        description="Share your goals, timeline or questions below and we will reply directly with a clear scope and recommended next step."
       />
 
       <Contact inquiryPreset={inquiryPreset} embedded={false} />
