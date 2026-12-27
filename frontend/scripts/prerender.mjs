@@ -204,6 +204,7 @@ for (const doc of Object.values(legalPages)) {
     intro: doc.summary,
     priority: '0.3',
     changefreq: 'yearly',
+    noIndex: Boolean(doc.isDraft),
   })
 }
 
@@ -367,6 +368,12 @@ function renderRoute(template, route) {
     /<meta name="description"[^>]*>/,
     `<meta name="description" content="${esc(route.description)}" />`,
   )
+  if (route.noIndex) {
+    html = html.replace(
+      /<meta name="robots"[^>]*>/,
+      '<meta name="robots" content="noindex, nofollow" />',
+    )
+  }
   html = html.replace(
     /<link rel="canonical"[^>]*>/,
     `<link rel="canonical" href="${url}" />`,
@@ -416,11 +423,11 @@ for (const route of [...routes, ...aliasRoutes]) {
   await writeFile(path.join(dir, 'index.html'), renderRoute(template, route))
 }
 
-// Regenerate sitemap.xml from the same route list (homepage + every page).
+// Regenerate sitemap.xml from published indexable routes only (excludes drafts & noIndex pages).
 const today = new Date().toISOString().slice(0, 10)
 const sitemapEntries = [
   { path: '/', priority: '1.0', changefreq: 'weekly' },
-  ...routes,
+  ...routes.filter((r) => !r.noIndex),
 ]
 const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
