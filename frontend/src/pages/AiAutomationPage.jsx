@@ -358,7 +358,7 @@ export default function AiAutomationPage() {
       {/* SECTION 1: HERO WITH CUSTOM ANIMATED WORKFLOW DIAGRAM */}
       <section
         aria-labelledby="ai-hero-heading"
-        className="relative overflow-x-clip border-b border-line bg-canvas px-5 pt-[100px] pb-16 sm:px-6 sm:pt-[116px] sm:pb-20 md:pt-[128px] md:pb-24 lg:px-8"
+        className="relative border-b border-line bg-canvas px-4 pt-[80px] pb-12 sm:px-6 sm:pt-[98px] sm:pb-16 md:pt-[110px] md:pb-20 lg:px-8"
       >
         <div className="mx-auto w-full max-w-7xl">
           <Breadcrumbs
@@ -369,30 +369,30 @@ export default function AiAutomationPage() {
             ]}
           />
 
-          <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-[minmax(0,49fr)_minmax(0,51fr)] lg:gap-14">
+          <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-[minmax(0,48fr)_minmax(0,52fr)] lg:gap-12">
             {/* Left Copy */}
             <div className="min-w-0">
-              <p className="text-[12.5px] font-medium uppercase tracking-[0.14em] text-accent-text">
+              <p className="text-[12px] font-medium uppercase tracking-[0.14em] text-accent-text sm:text-[12.5px]">
                 AI &amp; Business Automation
               </p>
 
               <h1
                 id="ai-hero-heading"
-                className="mt-4 font-display text-[clamp(2.25rem,4.3vw,3.95rem)] font-extrabold leading-[1.06] tracking-[-0.035em] text-foreground"
+                className="mt-3 font-display text-[clamp(1.95rem,3.3vw,3.15rem)] font-extrabold leading-[1.1] tracking-[-0.032em] text-foreground [text-wrap:balance] sm:mt-4"
               >
-                <span className="block">Automate repetitive work.</span>
-                <span className="block text-accent-text">Give your team time to grow.</span>
+                Automate repetitive work.{' '}
+                <span className="text-accent-text">Give your team time to grow.</span>
               </h1>
 
-              <p className="mt-6 max-w-xl text-[clamp(1.0625rem,1.2vw,1.1875rem)] leading-[1.66] text-secondary">
-                We connect your existing tools with AI assistants and automated workflows to simplify customer support, lead management and everyday business operations.
+              <p className="mt-4 max-w-lg text-[15px] leading-[1.64] text-secondary sm:mt-5 sm:text-[17px]">
+                We connect your existing tools with helpful AI assistants and simple automated workflows to handle everyday inquiries, lead tracking and bookings.
               </p>
 
-              <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-3.5">
+              <div className="mt-6 flex flex-wrap items-center gap-2.5 sm:mt-7 sm:gap-3.5">
                 <button
                   type="button"
                   onClick={() => scrollToSection('ai-consultation')}
-                  className="group inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[10px] bg-brand px-6 py-3 text-[14.5px] font-semibold text-navy transition-colors duration-200 hover:bg-[#47DEF2] sm:w-auto"
+                  className="group inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] bg-brand px-4 py-2.5 text-[14px] font-semibold text-navy transition-colors duration-200 hover:bg-[#47DEF2] sm:min-h-[48px] sm:flex-none sm:gap-2 sm:px-6 sm:py-3 sm:text-[14.5px]"
                 >
                   <span>Discuss Your Automation</span>
                   <span
@@ -406,9 +406,9 @@ export default function AiAutomationPage() {
                 <button
                   type="button"
                   onClick={() => scrollToSection('ai-solutions')}
-                  className="inline-flex min-h-[48px] w-full items-center justify-center rounded-[10px] border border-line-strong bg-transparent px-6 py-3 text-[14.5px] font-medium text-foreground transition-colors duration-200 hover:border-foreground hover:bg-surface sm:w-auto"
+                  className="inline-flex min-h-[44px] flex-1 items-center justify-center whitespace-nowrap rounded-[10px] border border-line-strong bg-transparent px-4 py-2.5 text-[14px] font-medium text-foreground transition-colors duration-200 hover:border-foreground hover:bg-surface sm:min-h-[48px] sm:flex-none sm:px-6 sm:py-3 sm:text-[14.5px]"
                 >
-                  Explore AI Solutions
+                  Explore Solutions
                 </button>
               </div>
             </div>

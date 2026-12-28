@@ -47,14 +47,14 @@ export function WorkPage({ projects = fallbackProjects }) {
   // Combine verified builds and clearly distinguished concepts for category availability checks
   const allItems = useMemo(() => [...projects, ...studioShowcaseItems], [projects])
 
-  // Only show filter tabs for categories with available projects (plus All Work)
-  const availableCategories = useMemo(
-    () =>
-      portfolioFilterCategories.filter(
-        (cat) => cat.slug === 'all' || allItems.some((item) => matchesCategory(item, cat.slug)),
-      ),
-    [allItems],
-  )
+  // Concise filter bar tailored to the currently published portfolio (avoids 9 sparse buttons)
+  const availableCategories = useMemo(() => {
+    const coreOrder = ['all', 'websites', 'e-commerce', 'full-stack-applications']
+    return coreOrder
+      .map((slug) => portfolioFilterCategories.find((c) => c.slug === slug))
+      .filter(Boolean)
+      .filter((cat) => cat.slug === 'all' || allItems.some((item) => matchesCategory(item, cat.slug)))
+  }, [allItems])
 
   const activeCategoryMeta =
     portfolioFilterCategories.find((cat) => cat.slug === rawCategory) ||
@@ -96,74 +96,75 @@ export function WorkPage({ projects = fallbackProjects }) {
       />
 
       <PageHeader
+        compact
         breadcrumbs={[
           { label: 'Home', to: '/' },
           { label: 'Work' },
         ]}
         eyebrow="Portfolio"
         title="Explore our work."
-        description="A collection of websites, digital products, creative designs and automation projects."
-      />
+        description="Websites, e-commerce stores and full-stack web products built by Syed Ahmad Digital."
+      >
+        {/* Compact Shareable Category Filter Bar directly inside the header band */}
+        <div
+          role="group"
+          aria-label="Filter projects by category"
+          className="flex flex-wrap items-center gap-2"
+        >
+          {availableCategories.map((cat) => {
+            const isActive = rawCategory === cat.slug
+            return (
+              <button
+                key={cat.slug}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => selectCategory(cat.slug)}
+                className={`min-h-[40px] rounded-[8px] px-3.5 py-1.5 text-[13.5px] font-medium transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
+                  isActive
+                    ? 'bg-brand font-semibold text-navy'
+                    : 'border border-line bg-surface text-secondary hover:border-line-strong hover:text-foreground'
+                }`}
+              >
+                {cat.label}
+              </button>
+            )
+          })}
+        </div>
+      </PageHeader>
 
-      <section className="bg-[#0C1526] px-5 py-14 sm:px-6 sm:py-18 lg:px-8 lg:py-22 [html[data-theme='light']_&]:bg-offwhite">
-        <div className="mx-auto w-full max-w-7xl space-y-12 md:space-y-16">
-          {/* Accessible Shareable Category Filter Bar */}
-          <div
-            role="group"
-            aria-label="Filter projects by category"
-            className="flex flex-wrap items-center gap-2 border-b border-line pb-6"
-          >
-            {availableCategories.map((cat) => {
-              const isActive = rawCategory === cat.slug
-              return (
-                <button
-                  key={cat.slug}
-                  type="button"
-                  aria-pressed={isActive}
-                  onClick={() => selectCategory(cat.slug)}
-                  className={`min-h-[40px] rounded-[9px] px-4 py-2 text-[13.5px] font-medium transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
-                    isActive
-                      ? 'bg-brand font-semibold text-navy'
-                      : 'border border-line text-secondary hover:border-line-strong hover:bg-surface hover:text-foreground'
-                  }`}
-                >
-                  {cat.label}
-                </button>
-              )
-            })}
-          </div>
-
+      <section className="bg-[#0C1526] px-4 py-6 sm:px-6 sm:py-8 lg:px-8 lg:py-8 [html[data-theme='light']_&]:bg-offwhite">
+        <div className="mx-auto w-full max-w-7xl space-y-12 md:space-y-14">
           {/* Empty State for Direct Shareable Category URLs Without Public Case Studies Yet */}
           {totalMatches === 0 && (
-            <div className="rounded-[16px] border border-line bg-canvas p-8 sm:p-12 [html[data-theme='light']_&]:bg-white">
+            <div className="rounded-[14px] border border-line bg-canvas p-6 sm:p-10 [html[data-theme='light']_&]:bg-white">
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-accent-text">
                 {activeCategoryMeta.label}
               </p>
-              <h2 className="mt-3 font-display text-2xl font-bold tracking-[-0.025em] text-foreground">
+              <h2 className="mt-2.5 font-display text-2xl font-bold tracking-[-0.025em] text-foreground">
                 No public case studies published in {activeCategoryMeta.label} yet.
               </h2>
-              <p className="mt-3 max-w-xl text-[15px] leading-[1.65] text-secondary">
+              <p className="mt-2.5 max-w-xl text-[15px] leading-[1.65] text-secondary">
                 We only publish projects that are verified and authorized for public display. Browse all available work or explore our capabilities directly.
               </p>
-              <div className="mt-6 flex flex-wrap items-center gap-3.5">
+              <div className="mt-5 flex flex-wrap items-center gap-3">
                 <button
                   type="button"
                   onClick={() => selectCategory('all')}
-                  className="inline-flex min-h-[46px] items-center justify-center rounded-[10px] bg-brand px-5 text-sm font-semibold text-navy transition-colors hover:bg-[#47DEF2]"
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-[10px] bg-brand px-5 text-sm font-semibold text-navy transition-colors hover:bg-[#47DEF2]"
                 >
                   View All Work
                 </button>
                 {rawCategory === 'ai-automation' ? (
                   <Link
                     to="/ai-automation"
-                    className="inline-flex min-h-[46px] items-center justify-center rounded-[10px] border border-line-strong px-5 text-sm font-medium text-foreground transition-colors hover:border-foreground hover:bg-surface"
+                    className="inline-flex min-h-[44px] items-center justify-center rounded-[10px] border border-line-strong px-5 text-sm font-medium text-foreground transition-colors hover:border-foreground hover:bg-surface"
                   >
                     Explore AI &amp; Automation →
                   </Link>
                 ) : (
                   <Link
                     to="/contact"
-                    className="inline-flex min-h-[46px] items-center justify-center rounded-[10px] border border-line-strong px-5 text-sm font-medium text-foreground transition-colors hover:border-foreground hover:bg-surface"
+                    className="inline-flex min-h-[44px] items-center justify-center rounded-[10px] border border-line-strong px-5 text-sm font-medium text-foreground transition-colors hover:border-foreground hover:bg-surface"
                   >
                     Discuss a Project
                   </Link>
@@ -172,43 +173,28 @@ export function WorkPage({ projects = fallbackProjects }) {
             </div>
           )}
 
-          {/* 1) Verified Client Work & Internal Products (Two-Column Editorial Grid) */}
+          {/* 1) Verified Client Work & Internal Products (Direct 3-Column Desktop Grid, No Redundant Heading/Counter) */}
           {visibleVerified.length > 0 && (
-            <div className="space-y-12">
-              <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-accent-text">
-                    Client Work &amp; Internal Products
-                  </p>
-                  <h2 className="mt-1.5 font-display text-2xl font-bold tracking-[-0.025em] text-foreground">
-                    Verified builds
-                  </h2>
-                </div>
-                <p className="text-[13.5px] text-secondary">
-                  Showing {visibleVerified.length} of {filteredVerified.length}
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 gap-x-10 gap-y-14 md:grid-cols-2 lg:gap-x-14">
+            <div className="space-y-8">
+              <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3 lg:gap-8">
                 {visibleVerified.map((item, idx) => {
                   const detailPath = `/work/${item.slug || item._id}`
                   return (
-                    <RevealFrame
-                      key={item._id || item.slug}
-                      delay={(idx % 2) * 80}
-                      className={idx % 2 === 1 ? 'md:mt-10' : ''}
-                    >
-                      <article className="group">
+                    <RevealFrame key={item._id || item.slug} delay={(idx % 3) * 60}>
+                      <article className="group flex h-full flex-col">
                         <Link
                           to={detailPath}
                           aria-label={`View ${item.title} project`}
-                          className="block w-full overflow-hidden rounded-[16px] bg-navy focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand"
+                          className="block w-full overflow-hidden rounded-[14px] bg-navy focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand sm:rounded-[16px]"
                         >
                           <div className="relative aspect-[16/10] w-full overflow-hidden">
                             <img
                               src={item.coverImage}
+                              srcSet={item.coverSrcSet}
+                              sizes="(max-width: 768px) 92vw, (max-width: 1024px) 46vw, 31vw"
                               alt={`${item.title} (${item.category})`}
-                              loading={idx < 2 ? 'eager' : 'lazy'}
+                              loading={idx < 3 ? 'eager' : 'lazy'}
+                              decoding="async"
                               width="1280"
                               height="800"
                               className="h-full w-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-[1.035]"
@@ -216,31 +202,33 @@ export function WorkPage({ projects = fallbackProjects }) {
                           </div>
                         </Link>
 
-                        <div className="mt-5 flex items-start justify-between gap-4">
-                          <div className="min-w-0">
-                            <p className="text-[12px] font-medium uppercase tracking-[0.12em] text-secondary">
+                        <div className="mt-4 flex flex-1 flex-col justify-between gap-3">
+                          <div>
+                            <p className="text-[11.5px] font-medium uppercase tracking-[0.12em] text-secondary">
                               {item.category} · <span className="text-accent-text">{item.projectType}</span>
                             </p>
-                            <h3 className="mt-1.5 font-display text-[clamp(1.25rem,1.8vw,1.55rem)] font-bold leading-snug tracking-[-0.02em] text-foreground">
+                            <h2 className="mt-1 font-display text-[19px] font-bold leading-snug tracking-[-0.02em] text-foreground sm:text-[20px]">
                               <Link
                                 to={detailPath}
                                 className="transition-colors hover:text-accent-text"
                               >
                                 {item.title}
                               </Link>
-                            </h3>
-                            <p className="mt-2 text-[14.5px] leading-[1.6] text-secondary">
+                            </h2>
+                            <p className="mt-1.5 line-clamp-2 text-[14px] leading-[1.58] text-secondary">
                               {item.shortDescription || item.workSummary || item.goal}
                             </p>
                           </div>
 
-                          <Link
-                            to={detailPath}
-                            className="group/link mt-1 inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[14px] font-medium text-foreground transition-colors hover:text-accent-text"
-                          >
-                            <span>View Project</span>
-                            <DiagonalArrow className="h-4 w-4 transition-transform duration-200 group-hover/link:translate-x-0.5 group-hover/link:-translate-y-0.5" />
-                          </Link>
+                          <div>
+                            <Link
+                              to={detailPath}
+                              className="group/link inline-flex min-h-[40px] items-center gap-1.5 text-[13.5px] font-semibold text-foreground transition-colors hover:text-accent-text"
+                            >
+                              <span>View Project</span>
+                              <DiagonalArrow className="h-3.5 w-3.5 transition-transform duration-200 group-hover/link:translate-x-0.5 group-hover/link:-translate-y-0.5" />
+                            </Link>
+                          </div>
                         </div>
                       </article>
                     </RevealFrame>
@@ -249,13 +237,13 @@ export function WorkPage({ projects = fallbackProjects }) {
               </div>
 
               {hasMoreVerified && (
-                <div className="flex justify-center pt-4">
+                <div className="flex justify-center pt-2">
                   <button
                     type="button"
                     onClick={() => setVisibleCount((n) => n + PAGE_SIZE)}
-                    className="inline-flex min-h-[48px] items-center justify-center rounded-[10px] border border-line-strong px-6 text-sm font-semibold text-foreground transition-colors hover:border-foreground hover:bg-surface"
+                    className="inline-flex min-h-[46px] items-center justify-center rounded-[10px] border border-line-strong px-6 text-sm font-semibold text-foreground transition-colors hover:border-foreground hover:bg-surface"
                   >
-                    Load More Projects ({filteredVerified.length - visibleCount} remaining)
+                    Load More Projects
                   </button>
                 </div>
               )}

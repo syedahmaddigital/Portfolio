@@ -31,8 +31,7 @@ export const navigationLinks = [
   { to: '/work', label: 'Work' },
   { to: '/industries', label: 'Industries' },
   { to: '/ai-automation', label: 'AI & Automation' },
-  { to: '/about', label: 'About' },
-  { to: '/team', label: 'Our Team' },
+  { to: '/about', label: 'About', dropdown: 'about' },
 ]
 
 export const serviceMenuCategories = [
@@ -87,16 +86,6 @@ export const aboutMenuLinks = [
     label: 'Our Team',
     to: '/team',
     description: 'Direct collaboration, zero agency bloat',
-  },
-  {
-    label: 'Blog',
-    to: '/blog',
-    description: 'Practical notes on web, AI & growth',
-  },
-  {
-    label: 'Contact',
-    to: '/contact',
-    description: 'Start a project or request a quote',
   },
 ]
 
@@ -343,6 +332,7 @@ export const projects = [
     clientName: "UMI'Z WORLD (Laila Shamsi)",
     country: 'Pakistan',
     coverImage: '/portfolio/laila-shamsi-desktop.webp',
+    featuredImage: '/portfolio/laila-shamsi.webp',
     coverSrcSet: '/portfolio/laila-shamsi-desktop-768.webp 768w, /portfolio/laila-shamsi-desktop.webp 1280w',
     mobileImage: '/portfolio/laila-shamsi-mobile.webp',
     gallery: ['/portfolio/laila-shamsi-desktop.webp', '/portfolio/laila-shamsi-mobile.webp'],

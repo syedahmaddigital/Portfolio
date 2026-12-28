@@ -11,19 +11,19 @@ const WORKFLOW_NODES = [
     id: 'assistant',
     step: '02',
     title: 'AI Assistant',
-    meta: 'Grounded FAQ & intake',
+    meta: 'Approved FAQs & details',
   },
   {
     id: 'qualification',
     step: '03',
-    title: 'Qualification',
-    meta: 'Intent & service tagging',
+    title: 'Lead Sorting',
+    meta: 'Service & intent tagging',
   },
   {
     id: 'crm',
     step: '04',
     title: 'CRM Update',
-    meta: 'Structured lead record',
+    meta: 'Saved cleanly for your team',
   },
   {
     id: 'booking',
@@ -35,7 +35,7 @@ const WORKFLOW_NODES = [
     id: 'handoff',
     step: '06',
     title: 'Human Notification',
-    meta: 'Team alert & handoff',
+    meta: 'Instant team handoff',
   },
 ]
 
@@ -79,10 +79,10 @@ export default function AiHeroWorkflow() {
       <div className="flex items-center justify-between gap-3 border-b border-line pb-4">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-accent-text">
-            Workflow Architecture
+            Example Workflow
           </p>
           <p className="mt-0.5 text-[13px] text-secondary">
-            Inquiry to human handoff pipeline
+            How an incoming inquiry reaches your team
           </p>
         </div>
         <span className="text-[11.5px] font-medium tabular-nums text-secondary">
@@ -187,7 +187,7 @@ export default function AiHeroWorkflow() {
       </div>
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3.5 text-[12px] text-secondary">
-        <span>Deterministic routing · Guardrailed AI · Human override</span>
+        <span>Clear routing · Approved answers · Human handoff</span>
         <a
           href="#ai-use-cases"
           className="font-semibold text-accent-text transition-colors hover:text-foreground"

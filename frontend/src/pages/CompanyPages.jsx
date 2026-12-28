@@ -596,17 +596,13 @@ export function ContactPage({ inquiryPreset }) {
         description="Tell us about your website, custom software, design, SEO or AI automation project. Connect with Syed Ahmad Digital in Multan, Pakistan via form, WhatsApp or email."
       />
 
-      <PageHeader
-        breadcrumbs={[
-          { label: 'Home', to: '/' },
-          { label: 'Contact' },
-        ]}
+      <Contact
+        inquiryPreset={inquiryPreset}
+        embedded={false}
         eyebrow="Consultation"
-        title="Tell us about your project."
-        description="Share your goals, timeline or questions below and we will reply directly with a clear scope and recommended next step."
+        heading="Tell us about your project."
+        description="Share your goals, timeline or questions below and we will reply directly with a clear scope and next step."
       />
-
-      <Contact inquiryPreset={inquiryPreset} embedded={false} />
     </>
   )
 }

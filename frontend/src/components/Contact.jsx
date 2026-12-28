@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
+import Breadcrumbs from './ui/Breadcrumbs.jsx'
 import { brand } from '../data.js'
 import { MEETING_BOOKING_URL, hasRemoteContactApi, sendMessage } from '../api.js'
 
@@ -377,48 +378,51 @@ export default function Contact({
   return (
     <section
       id={sectionId}
-      aria-labelledby={embedded ? `${sectionId}-heading` : undefined}
-      aria-label={!embedded ? 'Project consultation form and direct contact details' : undefined}
+      aria-labelledby={`${sectionId}-heading`}
       className={`relative ${
         embedded
           ? "cv-auto border-t border-line bg-[#0C1526] px-4 py-12 sm:px-6 sm:py-20 md:py-24 lg:px-8 lg:py-28 [html[data-theme='light']_&]:bg-offwhite"
-          : 'bg-[#0C1526] px-4 py-10 sm:px-6 sm:py-16 lg:px-8 [html[data-theme="light"]_&]:bg-offwhite'
+          : 'bg-canvas px-4 pt-[78px] pb-12 sm:px-6 sm:pt-[96px] sm:pb-16 md:pt-[108px] md:pb-20 lg:px-8'
       }`}
     >
       <div className="mx-auto w-full max-w-7xl">
-        <div className="grid grid-cols-1 items-start gap-6 sm:gap-10 lg:grid-cols-12 lg:gap-16">
-          {/* LEFT: Direct Consultation Details & Channels */}
-          <div className="flex flex-col justify-between space-y-5 lg:col-span-5 lg:space-y-8">
-            {embedded ? (
-              <div className="space-y-2 sm:space-y-3.5">
-                <p className="text-[12px] font-medium uppercase tracking-[0.14em] text-accent-text sm:text-[12.5px]">
-                  {eyebrow}
-                </p>
+        {!embedded && (
+          <Breadcrumbs
+            items={[
+              { label: 'Home', to: '/' },
+              { label: 'Contact' },
+            ]}
+          />
+        )}
 
+        <div className="grid grid-cols-1 items-start gap-6 sm:gap-10 lg:grid-cols-12 lg:gap-14">
+          {/* LEFT: Single Clear Heading + Actionable Direct Contact Channels */}
+          <div className="flex flex-col justify-between space-y-5 lg:col-span-5 lg:space-y-8">
+            <div className="space-y-2 sm:space-y-3">
+              <p className="text-[12px] font-medium uppercase tracking-[0.14em] text-accent-text sm:text-[12.5px]">
+                {eyebrow}
+              </p>
+
+              {embedded ? (
                 <h2
                   id={`${sectionId}-heading`}
-                  className="font-display text-[clamp(1.625rem,3.6vw,3.15rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-foreground"
+                  className="font-display text-[clamp(1.625rem,3.6vw,3.15rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-foreground [text-wrap:balance]"
                 >
                   {heading}
                 </h2>
+              ) : (
+                <h1
+                  id={`${sectionId}-heading`}
+                  className="font-display text-[clamp(1.95rem,3.8vw,3.25rem)] font-extrabold leading-[1.08] tracking-[-0.032em] text-foreground [text-wrap:balance]"
+                >
+                  {heading}
+                </h1>
+              )}
 
-                <p className="max-w-md text-[15px] leading-[1.6] text-secondary sm:text-[clamp(1rem,1.2vw,1.125rem)] sm:leading-[1.65]">
-                  {description}
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                <p className="text-[12px] font-medium uppercase tracking-[0.14em] text-accent-text sm:text-[12.5px]">
-                  Direct Channels
-                </p>
-                <h2 className="font-display text-[clamp(1.4rem,2.4vw,1.95rem)] font-extrabold leading-[1.15] tracking-[-0.025em] text-foreground">
-                  Reach Syed Ahmad Digital directly.
-                </h2>
-                <p className="max-w-md text-[15px] leading-[1.6] text-secondary">
-                  Prefer a quick message? Connect directly on WhatsApp or email, or send your project brief using the form.
-                </p>
-              </div>
-            )}
+              <p className="max-w-md text-[15px] leading-[1.6] text-secondary sm:text-[16px] sm:leading-[1.65]">
+                {description}
+              </p>
+            </div>
 
             {/* Compact Side-by-Side Direct Actions on Mobile (< lg) */}
             <div className="grid grid-cols-2 gap-2.5 lg:hidden">

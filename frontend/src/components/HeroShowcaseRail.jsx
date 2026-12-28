@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 const SHOWCASE_PROJECTS = [
@@ -84,10 +84,28 @@ function ProjectSurfaceLink({ project, className, style, ariaLabel, children }) 
 export default function HeroShowcaseRail() {
   const [index, setIndex] = useState(0)
   const [offset, setOffset] = useState({ x: 0, y: 0 })
+  const [loadedMap, setLoadedMap] = useState({})
   const stageRef = useRef(null)
 
   const active = SHOWCASE_PROJECTS[index]
   const total = SHOWCASE_PROJECTS.length
+
+  // Warm secondary slide images quietly after idle so switching never displays an empty frame
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined
+    const warm = () => {
+      SHOWCASE_PROJECTS.slice(1).forEach((proj) => {
+        const dImg = new Image()
+        dImg.src = proj.desktopImage
+        if (proj.mobileImage) {
+          const mImg = new Image()
+          mImg.src = proj.mobileImage
+        }
+      })
+    }
+    const id = window.setTimeout(warm, 900)
+    return () => window.clearTimeout(id)
+  }, [])
 
   const prev = () => setIndex((i) => (i - 1 + total) % total)
   const next = () => setIndex((i) => (i + 1) % total)
@@ -107,6 +125,12 @@ export default function HeroShowcaseRail() {
     setOffset({ x: 0, y: 0 })
   }
 
+  const markLoaded = (key) => {
+    setLoadedMap((prevMap) => (prevMap[key] ? prevMap : { ...prevMap, [key]: true }))
+  }
+
+  const desktopKey = `d-${active.id}`
+  const mobileKey = `m-${active.id}`
   const counterLabel = `${String(index + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`
 
   return (
@@ -120,7 +144,6 @@ export default function HeroShowcaseRail() {
       {/* Composition Stage: Desktop Browser Mockup + Overlapping Real Mobile Preview */}
       <div className="relative pb-4 pr-2 sm:pb-8 sm:pr-5">
         <ProjectSurfaceLink
-          key={active.id}
           project={active}
           ariaLabel={
             active.live
@@ -138,7 +161,31 @@ export default function HeroShowcaseRail() {
             <span className="h-1.5 w-1.5 rounded-full bg-secondary/35 sm:h-2 sm:w-2" />
           </div>
 
-          <div className="relative aspect-[16/10] w-full overflow-hidden bg-navy">
+          <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#0E182B]">
+            {/* Structured fallback surface so device frame never looks empty while loading */}
+            {!loadedMap[desktopKey] && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 flex flex-col justify-between bg-[#0E182B] p-5 sm:p-7"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="h-2.5 w-24 rounded bg-white/10" />
+                  <div className="flex gap-2">
+                    <div className="h-2 w-10 rounded bg-white/10" />
+                    <div className="h-2 w-10 rounded bg-white/10" />
+                  </div>
+                </div>
+                <div className="space-y-2.5">
+                  <div className="h-3 w-28 rounded bg-[#22D3EE]/25" />
+                  <div className="h-5 w-3/4 rounded bg-white/12" />
+                  <div className="h-3 w-1/2 rounded bg-white/8" />
+                </div>
+                <div className="text-[11.5px] font-medium text-secondary">
+                  {active.name}
+                </div>
+              </div>
+            )}
+
             <img
               src={active.desktopImage}
               srcSet={active.desktopSrcSet}
@@ -146,24 +193,39 @@ export default function HeroShowcaseRail() {
               alt={`${active.name} desktop interface`}
               width="1280"
               height="800"
-              fetchPriority="high"
+              fetchPriority={index === 0 ? 'high' : 'auto'}
               decoding="async"
-              className="hero-fade h-full w-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.02]"
+              onLoad={() => markLoaded(desktopKey)}
+              className="relative z-10 h-full w-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.02]"
             />
           </div>
         </ProjectSurfaceLink>
 
-        {/* Overlapping Real Mobile Preview (Compact on small screens, full composition on desktop) */}
+        {/* Overlapping Real Mobile Preview (Rendered only when real mobile capture exists) */}
         {active.mobileImage && (
           <ProjectSurfaceLink
             project={active}
             ariaLabel={`Open ${active.name} mobile experience`}
-            className="absolute right-0 bottom-0 z-10 block w-[22%] min-w-[70px] max-w-[96px] overflow-hidden rounded-[14px] border border-line-strong bg-navy p-[3px] shadow-[0_12px_28px_rgba(0,0,0,0.34)] transition-transform duration-300 ease-out sm:w-[27%] sm:min-w-[96px] sm:max-w-[156px] sm:rounded-[22px] sm:p-[5px] sm:shadow-[0_20px_48px_rgba(0,0,0,0.42)]"
+            className="absolute right-0 bottom-0 z-20 block w-[22%] min-w-[70px] max-w-[96px] overflow-hidden rounded-[14px] border border-line-strong bg-navy p-[3px] shadow-[0_12px_28px_rgba(0,0,0,0.34)] transition-transform duration-300 ease-out sm:w-[27%] sm:min-w-[96px] sm:max-w-[156px] sm:rounded-[22px] sm:p-[5px] sm:shadow-[0_20px_48px_rgba(0,0,0,0.42)]"
             style={{
               transform: `translate3d(${offset.x * -0.8}px, ${offset.y * -0.7}px, 0)`,
             }}
           >
-            <div className="relative aspect-[9/18] w-full overflow-hidden rounded-[11px] bg-navy sm:rounded-[17px]">
+            <div className="relative aspect-[9/18] w-full overflow-hidden rounded-[11px] bg-[#0E182B] sm:rounded-[17px]">
+              {!loadedMap[mobileKey] && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 flex flex-col justify-between bg-[#0E182B] p-2.5"
+                >
+                  <div className="h-1.5 w-8 rounded bg-white/12" />
+                  <div className="space-y-1.5">
+                    <div className="h-2 w-4/5 rounded bg-[#22D3EE]/25" />
+                    <div className="h-1.5 w-3/5 rounded bg-white/10" />
+                  </div>
+                  <div className="h-3 w-full rounded bg-white/8" />
+                </div>
+              )}
+
               <img
                 src={active.mobileImage}
                 srcSet={active.mobileSrcSet}
@@ -172,7 +234,8 @@ export default function HeroShowcaseRail() {
                 width="390"
                 height="780"
                 decoding="async"
-                className="hero-fade h-full w-full object-cover object-top"
+                onLoad={() => markLoaded(mobileKey)}
+                className="relative z-10 h-full w-full object-cover object-top"
               />
             </div>
           </ProjectSurfaceLink>

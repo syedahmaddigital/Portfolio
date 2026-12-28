@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import {
+  aboutMenuLinks,
   brand,
   navigationLinks,
   serviceMenuCategories,
@@ -203,6 +204,7 @@ export default function Navbar({ scrolled, menu, setMenu, theme, toggleTheme }) 
   }, [menu, setMenu])
 
   const isServicesActive = pathname.startsWith('/services')
+  const isAboutActive = pathname === '/about' || pathname === '/team'
 
   const isElevated = scrolled || menu || Boolean(openDropdown) || pathname !== '/'
 
@@ -247,8 +249,8 @@ export default function Navbar({ scrolled, menu, setMenu, theme, toggleTheme }) 
             </Link>
           </div>
 
-          {/* Center: Clean Desktop Navigation Links with Services Dropdown */}
-          <ul className="hidden items-center justify-center gap-4 lg:flex xl:gap-6">
+          {/* Center: Clean Desktop Navigation Links with Services & About Dropdowns */}
+          <ul className="hidden items-center justify-center gap-5 lg:flex xl:gap-7">
             {navigationLinks.map((item) => {
               if (item.dropdown === 'services') {
                 const active = isServicesActive || openDropdown === 'services'
@@ -271,6 +273,62 @@ export default function Navbar({ scrolled, menu, setMenu, theme, toggleTheme }) 
                       <span>{item.label}</span>
                       <ChevronIcon open={openDropdown === 'services'} className="h-3.5 w-3.5 opacity-75" />
                     </button>
+                  </li>
+                )
+              }
+
+              if (item.dropdown === 'about') {
+                const active = isAboutActive || openDropdown === 'about'
+                return (
+                  <li
+                    key={item.to}
+                    onMouseEnter={() => openMenu('about', true)}
+                    className="relative"
+                  >
+                    <button
+                      type="button"
+                      aria-expanded={openDropdown === 'about'}
+                      aria-controls="desktop-about-menu"
+                      onClick={() => toggleMenuOnClick('about')}
+                      className={`relative inline-flex items-center gap-1 whitespace-nowrap py-1.5 text-[13.5px] tracking-[-0.005em] transition-colors duration-200 after:absolute after:inset-x-0 after:bottom-0 after:h-[1.5px] after:origin-left after:transition-transform after:duration-200 after:content-[''] xl:text-[14px] ${active
+                        ? 'font-medium text-foreground after:scale-x-100 after:bg-brand'
+                        : 'font-normal text-secondary hover:text-foreground after:scale-x-0 after:bg-foreground/50 hover:after:scale-x-100'
+                        }`}
+                    >
+                      <span>{item.label}</span>
+                      <ChevronIcon open={openDropdown === 'about'} className="h-3.5 w-3.5 opacity-75" />
+                    </button>
+
+                    {openDropdown === 'about' && (
+                      <div
+                        id="desktop-about-menu"
+                        role="region"
+                        aria-label="About menu"
+                        onMouseEnter={() => openMenu('about')}
+                        className="hero-fade absolute left-1/2 top-full z-50 w-[260px] -translate-x-1/2 pt-4"
+                      >
+                        <div className="rounded-[12px] border border-line bg-canvas p-2 shadow-[0_24px_56px_rgba(0,0,0,0.34)] [html[data-theme='light']_&]:bg-white [html[data-theme='light']_&]:shadow-[0_18px_44px_rgba(16,24,40,0.10)]">
+                          <ul className="space-y-0.5">
+                            {aboutMenuLinks.map((sub) => (
+                              <li key={sub.to}>
+                                <Link
+                                  to={sub.to}
+                                  onClick={() => setOpenDropdown(null)}
+                                  className="group block rounded-[8px] px-3.5 py-2.5 transition-colors duration-150 hover:bg-surface [html[data-theme='light']_&]:hover:bg-offwhite"
+                                >
+                                  <span className="block text-[13.5px] font-semibold text-foreground transition-colors group-hover:text-accent-text">
+                                    {sub.label}
+                                  </span>
+                                  <span className="mt-0.5 block text-[12px] leading-snug text-secondary">
+                                    {sub.description}
+                                  </span>
+                                </Link>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      </div>
+                    )}
                   </li>
                 )
               }
@@ -510,6 +568,51 @@ export default function Navbar({ scrolled, menu, setMenu, theme, toggleTheme }) 
                             </div>
                           </div>
                         </div>
+                      </li>
+                    )
+                  }
+
+                  if (item.dropdown === 'about') {
+                    const expanded = mobileGroup === 'about'
+                    return (
+                      <li
+                        key={item.to}
+                        style={{ transitionDelay: menu ? `${45 + idx * 25}ms` : '0ms' }}
+                        className={`transition-[opacity,transform] duration-300 ${menu ? 'translate-y-0 opacity-100' : 'translate-y-3 opacity-0'
+                          }`}
+                      >
+                        <button
+                          type="button"
+                          tabIndex={menu ? 0 : -1}
+                          aria-expanded={expanded}
+                          aria-controls="mobile-about-accordion"
+                          onClick={() =>
+                            setMobileGroup((curr) => (curr === 'about' ? null : 'about'))
+                          }
+                          className={`flex w-full items-center justify-between py-3.5 text-left ${isAboutActive || expanded ? 'text-accent-text' : 'text-foreground'
+                            }`}
+                        >
+                          <span className="font-display text-[clamp(1.35rem,5vw,1.85rem)] font-bold tracking-[-0.03em]">
+                            {item.label}
+                          </span>
+                          <ChevronIcon open={expanded} className="h-5 w-5 text-secondary" />
+                        </button>
+
+                        {expanded && (
+                          <ul id="mobile-about-accordion" className="space-y-1 pb-4 pt-1">
+                            {aboutMenuLinks.map((sub) => (
+                              <li key={`m-${sub.to}`}>
+                                <Link
+                                  to={sub.to}
+                                  onClick={() => setMenu(false)}
+                                  className="block rounded-[8px] px-3 py-2.5 text-[15px] font-medium text-secondary transition-colors hover:bg-surface hover:text-foreground"
+                                >
+                                  {sub.label}
+                                </Link>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                       </li>
                     )
                   }
