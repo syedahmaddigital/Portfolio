@@ -134,7 +134,7 @@ export default function ProcessAndPackages({ onRequestQuote }) {
 
                   <span
                     className={`block font-display text-[clamp(2.5rem,3.8vw,3.5rem)] font-extrabold leading-none tracking-[-0.04em] tabular-nums transition-colors duration-300 ${
-                      reached ? 'text-accent-text' : 'text-foreground/20'
+                      reached ? 'text-accent-text' : 'text-secondary'
                     }`}
                   >
                     {stage.no}
@@ -185,7 +185,7 @@ export default function ProcessAndPackages({ onRequestQuote }) {
                 <div className="flex items-baseline gap-2.5">
                   <span
                     className={`font-display text-[1.4rem] font-extrabold leading-none tracking-[-0.04em] tabular-nums ${
-                      reached ? 'text-accent-text' : 'text-foreground/25'
+                      reached ? 'text-accent-text' : 'text-secondary'
                     }`}
                   >
                     {stage.no}

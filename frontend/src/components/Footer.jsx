@@ -91,11 +91,12 @@ export default function Footer() {
             <Link
               to="/"
               className="inline-flex items-center gap-2.5 text-left sm:gap-3"
-              aria-label={`${brand.name} Home`}
+              aria-label={brand.name}
             >
               <img
                 src={brand.logo}
-                alt={brand.name}
+                alt=""
+                aria-hidden="true"
                 loading="lazy"
                 decoding="async"
                 width="36"
@@ -104,7 +105,7 @@ export default function Footer() {
               />
               <span className="leading-tight">
                 <span className="block font-display text-[15px] font-bold tracking-[-0.02em] text-[#FFFFFF] sm:text-[15.5px]">
-                  {brand.shortName}
+                  {brand.shortName}{' '}
                 </span>
                 <span className="block text-[9.5px] font-semibold uppercase tracking-[0.2em] text-[#22D3EE] sm:text-[10px]">
                   {brand.subtitle}
@@ -281,6 +282,7 @@ export default function Footer() {
           </p>
 
           <nav
+            id="footer-legal-nav"
             aria-label="Legal"
             className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[12.5px] text-[#98A2B3]"
           >

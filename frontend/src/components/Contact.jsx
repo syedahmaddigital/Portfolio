@@ -382,7 +382,7 @@ export default function Contact({
       className={`relative ${
         embedded
           ? "cv-auto border-t border-line bg-[#0C1526] px-4 py-12 sm:px-6 sm:py-20 md:py-24 lg:px-8 lg:py-28 [html[data-theme='light']_&]:bg-offwhite"
-          : 'bg-canvas px-4 pt-[78px] pb-12 sm:px-6 sm:pt-[96px] sm:pb-16 md:pt-[108px] md:pb-20 lg:px-8'
+          : 'bg-canvas px-4 pt-[74px] pb-10 sm:px-6 sm:pt-[94px] sm:pb-16 md:pt-[108px] md:pb-20 lg:px-8'
       }`}
     >
       <div className="mx-auto w-full max-w-7xl">
@@ -395,9 +395,9 @@ export default function Contact({
           />
         )}
 
-        <div className="grid grid-cols-1 items-start gap-6 sm:gap-10 lg:grid-cols-12 lg:gap-14">
+        <div className="grid grid-cols-1 items-start gap-5 sm:gap-8 lg:grid-cols-12 lg:gap-14">
           {/* LEFT: Single Clear Heading + Actionable Direct Contact Channels */}
-          <div className="flex flex-col justify-between space-y-5 lg:col-span-5 lg:space-y-8">
+          <div className="flex flex-col justify-between space-y-4 sm:space-y-5 lg:col-span-5 lg:space-y-8">
             <div className="space-y-2 sm:space-y-3">
               <p className="text-[12px] font-medium uppercase tracking-[0.14em] text-accent-text sm:text-[12.5px]">
                 {eyebrow}
@@ -514,8 +514,8 @@ export default function Contact({
               )}
             </div>
 
-            {/* Location & Working Hours (Visible on dedicated /contact on mobile too, always on desktop) */}
-            <div className={`${embedded ? 'hidden lg:block' : 'block'} space-y-1.5 border-t border-line pt-4 text-[13.5px] text-secondary lg:border-0 lg:pt-0`}>
+            {/* Location & Working Hours (Desktop left column; rendered below form on mobile) */}
+            <div className="hidden space-y-1.5 text-[13.5px] text-secondary lg:block">
               <p>
                 <span className="font-medium text-foreground">Working Hours:</span> {brand.workingHours}
               </p>
@@ -661,7 +661,7 @@ export default function Contact({
                       className={`${baseInputClass} ${fieldBorder(errors.name)}`}
                     />
                     {errors.name && (
-                      <p id={`${sectionId}-name-err`} role="alert" className="mt-1 text-[12.5px] text-rose-400">
+                      <p id={`${sectionId}-name-err`} role="alert" className="mt-1 text-[12.5px] text-rose-400 [html[data-theme='light']_&]:text-rose-700">
                         {errors.name}
                       </p>
                     )}
@@ -687,7 +687,7 @@ export default function Contact({
                       className={`${baseInputClass} ${fieldBorder(errors.email)}`}
                     />
                     {errors.email && (
-                      <p id={`${sectionId}-email-err`} role="alert" className="mt-1 text-[12.5px] text-rose-400">
+                      <p id={`${sectionId}-email-err`} role="alert" className="mt-1 text-[12.5px] text-rose-400 [html[data-theme='light']_&]:text-rose-700">
                         {errors.email}
                       </p>
                     )}
@@ -722,7 +722,7 @@ export default function Contact({
                       ))}
                     </select>
                     {errors.service && (
-                      <p id={`${sectionId}-service-err`} role="alert" className="mt-1 text-[12.5px] text-rose-400">
+                      <p id={`${sectionId}-service-err`} role="alert" className="mt-1 text-[12.5px] text-rose-400 [html[data-theme='light']_&]:text-rose-700">
                         {errors.service}
                       </p>
                     )}
@@ -772,7 +772,7 @@ export default function Contact({
                     className={`h-[108px] w-full resize-y rounded-[10px] border bg-canvas px-3.5 py-2.5 text-[16px] leading-[1.5] text-foreground outline-none transition-[border-color,box-shadow] duration-200 placeholder:text-secondary/70 focus:border-brand focus:shadow-[0_0_0_3px_rgba(34,211,238,0.16)] sm:h-[118px] sm:px-4 sm:py-3 lg:text-[15px] ${fieldBorder(errors.message)}`}
                   />
                   {errors.message && (
-                    <p id={`${sectionId}-message-err`} role="alert" className="mt-1 text-[12.5px] text-rose-400">
+                    <p id={`${sectionId}-message-err`} role="alert" className="mt-1 text-[12.5px] text-rose-400 [html[data-theme='light']_&]:text-rose-700">
                       {errors.message}
                     </p>
                   )}
@@ -854,6 +854,18 @@ export default function Contact({
               </form>
             )}
           </div>
+
+          {/* Mobile Working Hours & Location positioned cleanly below the consultation form (< lg) */}
+          {!embedded && (
+            <div className="space-y-1.5 border-t border-line pt-4 text-[13.5px] text-secondary lg:hidden">
+              <p>
+                <span className="font-medium text-foreground">Working Hours:</span> {brand.workingHours}
+              </p>
+              <p>
+                <span className="font-medium text-foreground">Location:</span> {brand.location}
+              </p>
+            </div>
+          )}
         </div>
       </div>
     </section>

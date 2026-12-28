@@ -242,20 +242,22 @@ export default function HeroShowcaseRail() {
         )}
       </div>
 
-      {/* Minimal Editorial Caption + Project Counter & Controls */}
-      <div className="mt-2 flex items-center justify-between gap-3 border-t border-line pt-3 sm:pt-4">
-        <Link to={`/work/${active.slug}`} className="group min-w-0 py-1">
-          <p className="flex items-center gap-1.5 font-display text-[14.5px] font-bold tracking-[-0.015em] text-foreground transition-colors group-hover:text-accent-text sm:text-[15px]">
-            <span className="truncate">{active.name}</span>
+      {/* Minimal Editorial Caption + Separated Project Counter & Controls on Narrow Screens */}
+      <div className="mt-2.5 flex flex-col items-stretch gap-2.5 border-t border-line pt-3 sm:mt-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:pt-4">
+        <Link to={`/work/${active.slug}`} className="group block min-w-0 py-0.5">
+          <p className="flex items-start gap-1.5 font-display text-[14.5px] font-bold leading-snug tracking-[-0.015em] text-foreground transition-colors group-hover:text-accent-text sm:items-center sm:text-[15px]">
+            <span>{active.name}</span>
             <ArrowIcon
               direction="diag"
-              className="h-3.5 w-3.5 shrink-0 text-secondary transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-accent-text"
+              className="mt-1 h-3.5 w-3.5 shrink-0 text-secondary transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-accent-text sm:mt-0"
             />
           </p>
-          <p className="truncate text-[12.5px] text-secondary sm:text-[13px]">{active.category}</p>
+          <p className="mt-0.5 text-[12.5px] leading-snug text-secondary sm:text-[13px]">
+            {active.category}
+          </p>
         </Link>
 
-        <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
+        <div className="flex shrink-0 items-center justify-between gap-2.5 border-t border-line/60 pt-2.5 sm:justify-end sm:gap-3 sm:border-t-0 sm:pt-0">
           <span className="text-xs font-medium tabular-nums tracking-[0.08em] text-secondary">
             {counterLabel}
           </span>

@@ -26,7 +26,7 @@ export function Hero() {
 
             <h1
               id="hero-heading"
-              className="mt-3 font-display text-[clamp(2.25rem,8vw,2.85rem)] font-extrabold leading-[1.07] tracking-[-0.035em] text-foreground sm:mt-5 sm:text-[clamp(2.5rem,4vw,3.6rem)]"
+              className="mt-3 font-display text-[clamp(1.75rem,7.8vw,2.65rem)] font-extrabold leading-[1.09] tracking-[-0.032em] text-foreground sm:mt-5 sm:text-[clamp(2.5rem,4vw,3.6rem)] sm:leading-[1.07] sm:tracking-[-0.035em]"
             >
               <span data-hero="line" className="block lg:whitespace-nowrap">
                 Digital experiences.

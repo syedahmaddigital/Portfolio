@@ -229,18 +229,19 @@ export default function Navbar({ scrolled, menu, setMenu, theme, toggleTheme }) 
               to="/"
               onClick={() => setOpenDropdown(null)}
               className="group inline-flex items-center gap-2.5 text-left focus-visible:rounded-md sm:gap-3"
-              aria-label={`${brand.name} Home`}
+              aria-label={brand.name}
             >
               <img
                 src={brand.logo}
-                alt={brand.name}
+                alt=""
+                aria-hidden="true"
                 width="36"
                 height="36"
                 className="h-8 w-8 shrink-0 object-contain transition-transform duration-200 group-hover:scale-[1.03] sm:h-9 sm:w-9"
               />
               <span className="leading-tight">
                 <span className="block font-display text-[14.5px] font-bold tracking-[-0.02em] text-foreground sm:text-[15.5px]">
-                  {brand.shortName}
+                  {brand.shortName}{' '}
                 </span>
                 <span className="block text-[9.5px] font-semibold uppercase tracking-[0.2em] text-accent-text sm:text-[10px]">
                   {brand.subtitle}

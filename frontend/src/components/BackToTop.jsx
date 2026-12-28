@@ -3,10 +3,21 @@ import { scrollToId } from '../lib/scroll.js'
 
 export default function BackToTop({ hidden = false }) {
   const [visible, setVisible] = useState(false)
+  const [footerLegalVisible, setFooterLegalVisible] = useState(false)
 
   useEffect(() => {
     let rafId = 0
     let lastVisible = false
+    let lastFooterVisible = false
+
+    const isLegalNearBottom = () => {
+      const legalEl = document.getElementById('footer-legal-nav')
+      if (!legalEl) return false
+      const rect = legalEl.getBoundingClientRect()
+      const vh = window.innerHeight || 800
+      // Hide floating button whenever the footer legal bar enters the viewport
+      return rect.top < vh + 16 && rect.bottom > 0
+    }
 
     const update = () => {
       rafId = 0
@@ -15,6 +26,11 @@ export default function BackToTop({ hidden = false }) {
       if (nextVisible !== lastVisible) {
         lastVisible = nextVisible
         setVisible(nextVisible)
+      }
+      const nextFooterVisible = isLegalNearBottom()
+      if (nextFooterVisible !== lastFooterVisible) {
+        lastFooterVisible = nextFooterVisible
+        setFooterLegalVisible(nextFooterVisible)
       }
     }
 
@@ -25,14 +41,31 @@ export default function BackToTop({ hidden = false }) {
     update()
     window.addEventListener('scroll', onScroll, { passive: true })
     window.addEventListener('resize', onScroll, { passive: true })
+
+    // IntersectionObserver prevents overlap whenever footer legal links become visible
+    let observer = null
+    const legalEl = document.getElementById('footer-legal-nav')
+    if (legalEl && typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          const intersecting = entries.some((entry) => entry.isIntersecting)
+          lastFooterVisible = intersecting
+          setFooterLegalVisible(intersecting)
+        },
+        { rootMargin: '0px 0px 24px 0px', threshold: 0.01 },
+      )
+      observer.observe(legalEl)
+    }
+
     return () => {
       window.removeEventListener('scroll', onScroll)
       window.removeEventListener('resize', onScroll)
       if (rafId) window.cancelAnimationFrame(rafId)
+      if (observer) observer.disconnect()
     }
   }, [])
 
-  const show = visible && !hidden
+  const show = visible && !hidden && !footerLegalVisible
 
   return (
     <button

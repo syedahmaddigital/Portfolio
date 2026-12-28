@@ -294,12 +294,39 @@ const AI_FAQS = [
   },
 ]
 
+function AccordionChevron({ open = false }) {
+  return (
+    <svg
+      className={`h-4 w-4 shrink-0 transition-transform duration-200 ${open ? 'rotate-180 text-accent-text' : 'text-secondary'}`}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M4 6l4 4 4-4" />
+    </svg>
+  )
+}
+
 export default function AiAutomationPage() {
   const [activeUseCaseId, setActiveUseCaseId] = useState(INDUSTRY_USE_CASES[0].id)
+  const [openServiceGroups, setOpenServiceGroups] = useState({ '01': true })
+  const [openPillars, setOpenPillars] = useState({ '01': true })
   const [consultPreset, setConsultPreset] = useState({
     service: 'AI & Business Automation',
     message: 'Interested in AI & Business Automation to simplify our daily workflows.',
   })
+
+  const toggleServiceGroup = (code) => {
+    setOpenServiceGroups((prev) => ({ ...prev, [code]: !prev[code] }))
+  }
+
+  const togglePillar = (no) => {
+    setOpenPillars((prev) => ({ ...prev, [no]: !prev[no] }))
+  }
 
   const activeUseCase =
     INDUSTRY_USE_CASES.find((u) => u.id === activeUseCaseId) || INDUSTRY_USE_CASES[0]
@@ -447,53 +474,86 @@ export default function AiAutomationPage() {
           </div>
 
           <div className="divide-y divide-line">
-            {AI_SERVICE_GROUPS.map((group) => (
-              <div
-                key={group.code}
-                className="grid grid-cols-1 gap-8 py-10 first:pt-2 last:pb-2 lg:grid-cols-12 lg:gap-12"
-              >
-                <div className="space-y-2 lg:col-span-4">
-                  <p className="text-xs font-semibold tabular-nums uppercase tracking-[0.14em] text-accent-text">
-                    {group.code}
-                  </p>
-                  <h3 className="font-display text-2xl font-bold tracking-[-0.025em] text-foreground">
-                    {group.group}
-                  </h3>
-                  <p className="text-[14.5px] leading-[1.65] text-secondary">{group.summary}</p>
-                </div>
-
-                <div className="grid grid-cols-1 divide-y divide-line border-y border-line sm:grid-cols-2 sm:gap-x-10 sm:divide-y-0 lg:col-span-8">
-                  {group.items.map((item, idx) => (
-                    <div
-                      key={item.title}
-                      className={`flex flex-col justify-between py-5 ${
-                        idx >= 2 ? 'sm:border-t sm:border-line' : ''
-                      }`}
+            {AI_SERVICE_GROUPS.map((group) => {
+              const isOpen = Boolean(openServiceGroups[group.code])
+              return (
+                <div
+                  key={group.code}
+                  className="grid grid-cols-1 gap-4 py-5 first:pt-1 last:pb-2 md:gap-8 md:py-10 lg:grid-cols-12 lg:gap-12"
+                >
+                  <div className="space-y-2 lg:col-span-4">
+                    {/* Mobile Accordion Trigger (< md) */}
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      aria-controls={`ai-group-panel-${group.code}`}
+                      onClick={() => toggleServiceGroup(group.code)}
+                      className="flex min-h-[52px] w-full items-center justify-between gap-4 py-1 text-left md:hidden"
                     >
-                      <div>
-                        <h4 className="font-display text-[17px] font-bold tracking-[-0.015em] text-foreground">
-                          <Link
-                            to={item.to}
-                            className="transition-colors hover:text-accent-text"
-                          >
-                            {item.title}
-                          </Link>
-                        </h4>
-                        <p className="mt-1.5 text-[14px] leading-[1.6] text-secondary">
-                          {item.description}
-                        </p>
+                      <div className="min-w-0">
+                        <span className="block text-[11.5px] font-semibold tabular-nums uppercase tracking-[0.14em] text-accent-text">
+                          {group.code} · {group.items.length} Capabilities
+                        </span>
+                        <span className="mt-0.5 block font-display text-[19px] font-bold leading-snug tracking-[-0.025em] text-foreground">
+                          {group.group}
+                        </span>
                       </div>
-                      <Link
-                        to={item.to}
-                        className="mt-3 inline-flex w-fit items-center gap-1 text-[13px] font-medium text-accent-text transition-colors hover:text-foreground"
-                      >
-                        <span>Learn more →</span>
-                      </Link>
+                      <span className="grid h-9 w-9 shrink-0 place-content-center rounded-[8px] border border-line bg-surface">
+                        <AccordionChevron open={isOpen} />
+                      </span>
+                    </button>
+
+                    <div className={isOpen ? 'block' : 'hidden md:block'}>
+                      <p className="hidden text-xs font-semibold tabular-nums uppercase tracking-[0.14em] text-accent-text md:block">
+                        {group.code}
+                      </p>
+                      <h3 className="sr-only md:not-sr-only md:mt-2 md:font-display md:text-2xl md:font-bold md:tracking-[-0.025em] md:text-foreground">
+                        {group.group}
+                      </h3>
+                      <p className="text-[14px] leading-[1.6] text-secondary md:mt-2 md:text-[14.5px] md:leading-[1.65]">
+                        {group.summary}
+                      </p>
                     </div>
-                  ))}
+                  </div>
+
+                  <div
+                    id={`ai-group-panel-${group.code}`}
+                    className={`grid-cols-1 divide-y divide-line border-y border-line sm:grid-cols-2 sm:gap-x-10 sm:divide-y-0 lg:col-span-8 ${
+                      isOpen ? 'grid' : 'hidden md:grid'
+                    }`}
+                  >
+                    {group.items.map((item, idx) => (
+                      <div
+                        key={item.title}
+                        className={`flex flex-col justify-between py-4 sm:py-5 ${
+                          idx >= 2 ? 'sm:border-t sm:border-line' : ''
+                        }`}
+                      >
+                        <div>
+                          <h4 className="font-display text-[16.5px] font-bold tracking-[-0.015em] text-foreground sm:text-[17px]">
+                            <Link
+                              to={item.to}
+                              className="transition-colors hover:text-accent-text"
+                            >
+                              {item.title}
+                            </Link>
+                          </h4>
+                          <p className="mt-1 text-[14px] leading-[1.58] text-secondary sm:mt-1.5 sm:leading-[1.6]">
+                            {item.description}
+                          </p>
+                        </div>
+                        <Link
+                          to={item.to}
+                          className="mt-2.5 inline-flex w-fit items-center gap-1 text-[13px] font-medium text-accent-text transition-colors hover:text-foreground sm:mt-3"
+                        >
+                          <span>Learn more →</span>
+                        </Link>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
         </div>
       </section>
@@ -619,16 +679,16 @@ export default function AiAutomationPage() {
             </p>
           </div>
 
-          <ul className="grid grid-cols-1 border-t border-line sm:grid-cols-2 lg:grid-cols-4">
+          <ul className="grid grid-cols-2 gap-x-4 border-t border-line sm:gap-x-6 lg:grid-cols-4">
             {INTEGRATIONS.map((tool) => (
               <li
                 key={tool.name}
-                className="border-b border-line py-5 sm:pr-6"
+                className="border-b border-line py-3.5 sm:py-5 sm:pr-4"
               >
-                <p className="font-display text-[16.5px] font-bold tracking-[-0.015em] text-foreground">
+                <p className="font-display text-[15px] font-bold tracking-[-0.015em] text-foreground sm:text-[16.5px]">
                   {tool.name}
                 </p>
-                <p className="mt-1 text-[13.5px] leading-snug text-secondary">{tool.role}</p>
+                <p className="mt-1 text-[13px] leading-snug text-secondary sm:text-[13.5px]">{tool.role}</p>
               </li>
             ))}
           </ul>
@@ -662,21 +722,48 @@ export default function AiAutomationPage() {
           </div>
 
           <ol className="divide-y divide-line border-y border-line lg:col-span-7">
-            {RESPONSIBLE_PILLARS.map((pillar) => (
-              <li key={pillar.no} className="flex items-baseline gap-5 py-6">
-                <span className="text-xs font-semibold tabular-nums text-accent-text">
-                  {pillar.no}
-                </span>
-                <div className="min-w-0">
-                  <h3 className="font-display text-[18px] font-bold tracking-[-0.015em] text-foreground">
-                    {pillar.title}
-                  </h3>
-                  <p className="mt-1.5 text-[14.5px] leading-[1.65] text-secondary">
-                    {pillar.detail}
-                  </p>
-                </div>
-              </li>
-            ))}
+            {RESPONSIBLE_PILLARS.map((pillar) => {
+              const isOpen = Boolean(openPillars[pillar.no])
+              return (
+                <li key={pillar.no} className="py-3.5 md:py-6">
+                  {/* Mobile Accordion Button (< md) */}
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    aria-controls={`pillar-panel-${pillar.no}`}
+                    onClick={() => togglePillar(pillar.no)}
+                    className="flex min-h-[46px] w-full items-center justify-between gap-4 text-left md:hidden"
+                  >
+                    <span className="flex items-baseline gap-3.5">
+                      <span className="text-xs font-semibold tabular-nums text-accent-text">
+                        {pillar.no}
+                      </span>
+                      <span className="font-display text-[16.5px] font-bold tracking-[-0.015em] text-foreground">
+                        {pillar.title}
+                      </span>
+                    </span>
+                    <AccordionChevron open={isOpen} />
+                  </button>
+
+                  <div
+                    id={`pillar-panel-${pillar.no}`}
+                    className={`items-baseline gap-5 md:flex ${isOpen ? 'mt-2 flex' : 'hidden md:flex'}`}
+                  >
+                    <span className="hidden text-xs font-semibold tabular-nums text-accent-text md:inline">
+                      {pillar.no}
+                    </span>
+                    <div className="min-w-0 pl-7 md:pl-0">
+                      <h3 className="sr-only md:not-sr-only md:font-display md:text-[18px] md:font-bold md:tracking-[-0.015em] md:text-foreground">
+                        {pillar.title}
+                      </h3>
+                      <p className="text-[14px] leading-[1.6] text-secondary md:mt-1.5 md:text-[14.5px] md:leading-[1.65]">
+                        {pillar.detail}
+                      </p>
+                    </div>
+                  </div>
+                </li>
+              )
+            })}
           </ol>
         </div>
       </section>
@@ -691,9 +778,9 @@ export default function AiAutomationPage() {
         description="Practical details on compatibility, guardrails, ownership and getting started."
       />
 
-      {/* SECTION 6B: PRESELECTED AI CONSULTATION FORM */}
+      {/* SECTION 6B: PRESELECTED AI CONSULTATION FORM (Embedded: H2 heading, no Contact breadcrumb) */}
       <Contact
-        embedded={false}
+        embedded
         sectionId="ai-consultation"
         eyebrow="AI Consultation"
         heading="Discuss your automation."

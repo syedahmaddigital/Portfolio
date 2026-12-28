@@ -55,8 +55,8 @@ export function RevealFrame({ children, className = '', delay = 0 }) {
     <div
       ref={ref}
       style={{ transitionDelay: `${delay}ms` }}
-      className={`transition-[opacity,transform] duration-700 ease-out ${
-        visible ? 'translate-y-0 opacity-100' : 'translate-y-6 opacity-0'
+      className={`transition-transform duration-300 ease-out ${
+        visible ? 'translate-y-0' : 'translate-y-3'
       } ${className}`}
     >
       {children}

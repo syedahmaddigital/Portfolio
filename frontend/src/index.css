@@ -27,9 +27,9 @@
   --color-navy: #080F1C;
   --color-offwhite: #F7F8FA;
   --color-brand: #22D3EE;
-  --color-brand-ink: #0891B2;
+  --color-brand-ink: #08647C;
   --color-ink: #101828;
-  --color-muted: #667085;
+  --color-muted: #525E71;
 
   /* Semantic Theme Tokens (Dark default, auto-switching in Light Mode) */
   --color-canvas: var(--theme-canvas);
@@ -59,10 +59,10 @@ html[data-theme="light"] {
   --theme-canvas-subtle: #EEF1F5;
   --theme-surface: #FFFFFF;
   --theme-foreground: #101828;
-  --theme-secondary: #667085;
+  --theme-secondary: #525E71;
   --theme-line: rgba(16, 24, 40, 0.10);
   --theme-line-strong: rgba(16, 24, 40, 0.24);
-  --theme-accent-text: #0891B2;
+  --theme-accent-text: #08647C;
 }
 
 html {
@@ -123,14 +123,12 @@ html.lenis body {
   outline-offset: 2px;
 }
 
-/* Subtle content transition for dynamic previews */
+/* Subtle content transition for dynamic previews (full contrast preserved during motion) */
 @keyframes heroSwap {
   from {
-    opacity: 0.45;
-    transform: translateY(6px);
+    transform: translateY(4px);
   }
   to {
-    opacity: 1;
     transform: translateY(0);
   }
 }

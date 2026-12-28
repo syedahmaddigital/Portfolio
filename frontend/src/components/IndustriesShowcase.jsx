@@ -102,7 +102,6 @@ export default function IndustriesShowcase({
               {ind.hasDetailPage ? (
                 <Link
                   to={`/industries/${ind.slug}`}
-                  aria-label={`Explore ${ind.title} solutions`}
                   className="relative block h-[210px] w-full overflow-hidden rounded-[14px] bg-navy text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand sm:h-[235px] sm:rounded-[16px] md:h-auto md:aspect-[16/10]"
                 >
                   {cardContent}
@@ -111,7 +110,6 @@ export default function IndustriesShowcase({
                 <button
                   type="button"
                   onClick={() => setSelected(ind)}
-                  aria-label={`Explore solutions for ${ind.title}`}
                   className="relative block h-[210px] w-full overflow-hidden rounded-[14px] bg-navy text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand sm:h-[235px] sm:rounded-[16px] md:h-auto md:aspect-[16/10]"
                 >
                   {cardContent}
