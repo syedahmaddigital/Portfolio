@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { Suspense, lazy, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { brand, footerData } from '../data.js'
+
+const AdminLoginModal = lazy(() => import('./AdminLoginModal.jsx'))
 
 function SocialIcon({ id, className = 'h-[17px] w-[17px]' }) {
   switch (id) {
@@ -72,8 +74,35 @@ function DiagonalArrow({ className = 'h-3.5 w-3.5' }) {
   )
 }
 
+function LockIcon({ unlocked = false, className = 'h-3.5 w-3.5' }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="4" y="11" width="16" height="10" rx="2" />
+      {unlocked ? (
+        <path d="M8 11V7a4 4 0 0 1 7.6-1.7" />
+      ) : (
+        <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+      )}
+    </svg>
+  )
+}
+
 export default function Footer() {
   const [openGroup, setOpenGroup] = useState(null)
+  const [adminOpen, setAdminOpen] = useState(false)
+  const [isAdminSignedIn, setIsAdminSignedIn] = useState(() => {
+    if (typeof window === 'undefined') return false
+    return Boolean(window.sessionStorage.getItem('sa-admin-token'))
+  })
 
   const toggleGroup = (name) => {
     setOpenGroup((curr) => (curr === name ? null : name))
@@ -281,23 +310,49 @@ export default function Footer() {
             © {new Date().getFullYear()} {brand.name}. All rights reserved.
           </p>
 
-          <nav
-            id="footer-legal-nav"
-            aria-label="Legal"
-            className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[12.5px] text-[#98A2B3]"
-          >
-            {footerData.legalLinks.map((item) => (
-              <Link
-                key={item.to}
-                to={item.to}
-                className="inline-flex min-h-[36px] items-center transition-colors duration-200 hover:text-[#FFFFFF] md:min-h-0"
-              >
-                {item.label}
-              </Link>
-            ))}
-          </nav>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+            <nav
+              id="footer-legal-nav"
+              aria-label="Legal"
+              className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[12.5px] text-[#98A2B3]"
+            >
+              {footerData.legalLinks.map((item) => (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  className="inline-flex min-h-[36px] items-center transition-colors duration-200 hover:text-[#FFFFFF] md:min-h-0"
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </nav>
+
+            <button
+              type="button"
+              onClick={() => setAdminOpen(true)}
+              aria-label={isAdminSignedIn ? 'Open admin console' : 'Admin login'}
+              title={isAdminSignedIn ? 'Admin console (Signed in)' : 'Admin login'}
+              className={`grid h-8 w-8 place-content-center rounded-[8px] border transition-colors duration-200 ${
+                isAdminSignedIn
+                  ? 'border-[#22D3EE]/50 text-[#22D3EE] hover:border-[#22D3EE]'
+                  : 'border-[rgba(255,255,255,0.12)] text-[#98A2B3] hover:border-[#22D3EE]/50 hover:text-[#22D3EE]'
+              }`}
+            >
+              <LockIcon unlocked={isAdminSignedIn} />
+            </button>
+          </div>
         </div>
       </div>
+
+      {adminOpen && (
+        <Suspense fallback={null}>
+          <AdminLoginModal
+            open={adminOpen}
+            onClose={() => setAdminOpen(false)}
+            onAuthChange={setIsAdminSignedIn}
+          />
+        </Suspense>
+      )}
     </footer>
   )
 }
