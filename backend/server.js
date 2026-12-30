@@ -1,66 +1,20 @@
-import 'dotenv/config'
-import cors from 'cors'
-import express from 'express'
-import mongoose from 'mongoose'
-import { existsSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import contact from './routes/contact.js'
-import projects from './routes/projects.js'
+import app from './app.js'
+import { connectDatabase, disconnectDatabase } from './config/db.js'
+import { env } from './config/env.js'
 
-const __dirname = dirname(fileURLToPath(import.meta.url))
-const app = express()
-const {
-  PORT = 5000,
-  MONGO_URI,
-  CLIENT_ORIGIN = 'https://syedahmad.site,https://www.syedahmad.site',
-} = process.env
+const server = app.listen(env.port, () => {
+  console.log(`Server listening on port ${env.port} (${env.nodeEnv})`)
+})
 
-const allowedOrigins = CLIENT_ORIGIN.split(',')
-  .map((o) => o.trim())
-  .filter(Boolean)
+connectDatabase()
 
-app.set('trust proxy', 1)
-app.use(
-  cors({
-    origin(origin, cb) {
-      // Allow same-origin requests and configured live domains
-      if (!origin || allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
-        return cb(null, true)
-      }
-      return cb(new Error('Origin not allowed by CORS'))
-    },
-  }),
-)
-app.use(express.json({ limit: '20kb' }))
-
-app.get('/api/health', (_req, res) =>
-  res.json({ ok: true, db: mongoose.connection.readyState === 1 ? 'connected' : 'offline' }),
-)
-app.use('/api/contact', contact)
-app.use('/api/projects', projects)
-
-// Serve built production frontend on the same live domain when frontend/dist exists
-const distDir = join(__dirname, '..', 'frontend', 'dist')
-if (existsSync(distDir)) {
-  app.use(express.static(distDir, { maxAge: '7d', index: false }))
-  app.get('/{*splat}', (_req, res) => {
-    res.sendFile(join(distDir, 'index.html'))
+async function shutdown(signal) {
+  console.log(`\n${signal} received. Closing server and database connection...`)
+  server.close(async () => {
+    await disconnectDatabase()
+    process.exit(0)
   })
 }
 
-app.use((err, _req, res, _next) => {
-  console.error(err)
-  res.status(500).json({ ok: false, error: 'Something broke on the server.' })
-})
-
-app.listen(PORT, () => console.log(`Server listening on port ${PORT}`))
-
-if (MONGO_URI) {
-  mongoose
-    .connect(MONGO_URI)
-    .then(() => console.log('MongoDB connected'))
-    .catch((e) => console.warn('MongoDB offline:', e.message))
-} else {
-  console.warn('No MONGO_URI set. Configure MONGO_URI in your production environment variables.')
-}
+process.on('SIGINT', () => shutdown('SIGINT'))
+process.on('SIGTERM', () => shutdown('SIGTERM'))

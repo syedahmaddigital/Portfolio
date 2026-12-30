@@ -2,17 +2,30 @@ import mongoose from 'mongoose'
 
 const projectSchema = new mongoose.Schema(
   {
+    slug: { type: String, trim: true, index: true },
     volume: String,
     badge: { type: String, default: 'Live Project' },
+    projectType: { type: String, default: 'Client Work' },
     category: {
       type: String,
-      enum: ['Websites', 'Graphic Design', 'SEO & Social', 'Branding'],
+      enum: [
+        'Websites',
+        'Full Stack Applications',
+        'E-Commerce',
+        'Custom Software',
+        'AI & Automation',
+        'UI/UX Design',
+        'Graphic Design',
+        'SEO & Social',
+        'Branding',
+      ],
       default: 'Websites',
     },
     clientName: String,
     country: String,
     coverImage: String,
     gallery: [String],
+    shortDescription: String,
     result: String,
     testimonial: String,
     featured: { type: Boolean, default: false },

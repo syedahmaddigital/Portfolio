@@ -1,22 +1,21 @@
-import 'dotenv/config'
-import mongoose from 'mongoose'
+import { connectDatabase, disconnectDatabase } from './config/db.js'
 import Project from './models/Project.js'
 
 const projects = [
   {
+    slug: 'laila-shamsi',
     volume: 'VOL. 01',
     badge: 'Live Project',
     category: 'Websites',
     clientName: 'Laila Shamsi',
     country: 'Pakistan',
-    coverImage: '/portfolio/laila-shamsi.jpg',
-    gallery: ['/portfolio/laila-shamsi.jpg'],
+    coverImage: '/portfolio/laila-shamsi-desktop.webp',
+    gallery: ['/portfolio/laila-shamsi-desktop.webp', '/portfolio/laila-shamsi.webp'],
     result: 'Live MERN e-commerce store with mobile-first catalog & checkout',
-    testimonial: 'Clean luxury storefront that lets customers browse collections effortlessly on mobile.',
     featured: true,
     isClientWork: true,
     spineTitle: 'Laila Shamsi',
-    title: 'Laila Shamsi',
+    title: "UMI'Z WORLD (Laila Shamsi)",
     industry: 'MERN Stack E-Commerce',
     year: '2026',
     hue: 192,
@@ -34,24 +33,24 @@ const projects = [
       'Live production deployment at lailashamsi.com',
     ],
     tags: ['MERN Stack', 'E-Commerce', 'React', 'Node.js', 'MongoDB'],
-    servicePreset: 'Website Development',
-    businessPreset: 'Small / Medium Business',
+    servicePreset: 'E-Commerce Development',
+    businessPreset: 'Retail & E-Commerce',
     live: 'https://www.lailashamsi.com/',
   },
   {
+    slug: 'grit-digital',
     volume: 'VOL. 02',
     badge: 'Live Project',
     category: 'Websites',
     clientName: 'Grit Digital',
     country: 'International',
-    coverImage: '',
-    gallery: [],
+    coverImage: '/portfolio/grit-digital.webp',
+    gallery: ['/portfolio/grit-digital.webp'],
     result: 'Conversion-focused AI & digital agency site with clear lead flow',
-    testimonial: 'Sharp positioning and fast responsive layout built to turn visitors into booked calls.',
     featured: true,
     isClientWork: true,
     spineTitle: 'Grit Digital',
-    title: 'Grit Digital Agency',
+    title: 'Grit Digital',
     industry: 'Digital & AI Agency Website',
     year: '2026',
     hue: 34,
@@ -66,27 +65,27 @@ const projects = [
       'Complete responsive agency website',
       'Structured AI automation and digital service sections',
       'Lead-focused consultation and contact flow',
-      'Live production deployment at gritdigitalagancy.com',
     ],
     tags: ['Agency Website', 'Web Development', 'Modern UI', 'Responsive'],
-    servicePreset: 'Website Development',
+    servicePreset: 'Website & Software Development',
     businessPreset: 'Small / Medium Business',
-    live: 'https://www.gritdigitalagancy.com',
+    live: '',
   },
   {
+    slug: 'pulse-social',
     volume: 'VOL. 03',
     badge: 'Live Project',
-    category: 'Websites',
+    category: 'Full Stack Applications',
     clientName: 'Pulse Social',
     country: 'Global Web App',
-    coverImage: '/portfolio/pulse-social.jpg',
-    gallery: ['/portfolio/pulse-social.jpg'],
+    coverImage: '/portfolio/pulse-social.webp',
+    gallery: ['/portfolio/pulse-social.webp', '/portfolio/pulse-social-mobile.webp'],
     result: 'Interactive full-stack social web app deployed live on Vercel',
-    testimonial: 'Smooth feed interactions and responsive dark UI across desktop and mobile.',
     featured: true,
-    isClientWork: true,
+    isClientWork: false,
+    projectType: 'Internal Product',
     spineTitle: 'Pulse Social',
-    title: 'Pulse Social Media App',
+    title: 'Pulse Social',
     industry: 'Full-Stack Social Web App',
     year: '2026',
     hue: 270,
@@ -104,14 +103,19 @@ const projects = [
       'Live cloud deployment on Vercel',
     ],
     tags: ['Social Media App', 'Web App', 'Full-Stack', 'Vercel'],
-    servicePreset: 'Website Development',
+    servicePreset: 'Website & Software Development',
     businessPreset: 'Other',
     live: 'https://code-alpha-social-media-app-psi.vercel.app/',
   },
 ].map((p, i) => ({ ...p, order: i }))
 
-await mongoose.connect(process.env.MONGO_URI)
+const connected = await connectDatabase()
+if (!connected) {
+  console.error('Cannot seed projects: MongoDB connection failed.')
+  process.exit(1)
+}
+
 await Project.deleteMany({})
 await Project.insertMany(projects)
-console.log(`Seeded ${projects.length} live projects`)
-await mongoose.disconnect()
+console.log(`Seeded ${projects.length} projects`)
+await disconnectDatabase()
