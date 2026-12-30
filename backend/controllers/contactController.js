@@ -5,12 +5,9 @@ import { isDbConnected } from '../config/db.js'
 import Message from '../models/Message.js'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const FALLBACK_FILE = join(
-  dirname(fileURLToPath(import.meta.url)),
-  '..',
-  'data',
-  'messages.jsonl',
-)
+const FALLBACK_FILE = process.env.VERCEL
+  ? '/tmp/messages.jsonl'
+  : join(dirname(fileURLToPath(import.meta.url)), '..', 'data', 'messages.jsonl')
 
 function buildInquiryPayload(body, ip) {
   const {

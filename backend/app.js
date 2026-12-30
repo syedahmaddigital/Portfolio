@@ -29,12 +29,21 @@ app.use(express.json({ limit: '20kb' }))
 // MVC API routes
 app.use('/api', apiRoutes)
 
-// Serve built production frontend on the same live domain when frontend/dist exists
+// Serve built production frontend on the same live domain when frontend/dist exists;
+// otherwise expose a clean root status payload for standalone backend deployments (e.g. Vercel).
 const distDir = join(__dirname, '..', 'frontend', 'dist')
 if (existsSync(distDir)) {
   app.use(express.static(distDir, { maxAge: '7d', index: false }))
   app.get('/{*splat}', (_req, res) => {
     res.sendFile(join(distDir, 'index.html'))
+  })
+} else {
+  app.get('/', (_req, res) => {
+    res.json({
+      ok: true,
+      service: 'Syed Ahmad Digital API',
+      health: '/api/health',
+    })
   })
 }
 
