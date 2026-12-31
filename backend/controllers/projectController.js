@@ -7,7 +7,11 @@ export async function getAllProjects(_req, res, next) {
     if (!isDbConnected()) {
       return res.json([])
     }
-    const projects = await Project.find().sort({ order: 1 }).lean()
+    const projects = await Project.find({
+      $or: [{ status: 'published' }, { status: { $exists: false } }],
+    })
+      .sort({ order: 1, createdAt: -1 })
+      .lean()
     return res.json(projects)
   } catch (err) {
     return next(err)

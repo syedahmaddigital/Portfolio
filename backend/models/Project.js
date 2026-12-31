@@ -5,6 +5,12 @@ const projectSchema = new mongoose.Schema(
     slug: { type: String, trim: true, index: true },
     volume: String,
     badge: { type: String, default: 'Live Project' },
+    status: {
+      type: String,
+      enum: ['published', 'draft', 'archived'],
+      default: 'published',
+      index: true,
+    },
     projectType: { type: String, default: 'Client Work' },
     category: {
       type: String,
@@ -29,6 +35,7 @@ const projectSchema = new mongoose.Schema(
     result: String,
     testimonial: String,
     featured: { type: Boolean, default: false },
+    showInHeroSlider: { type: Boolean, default: false },
     isClientWork: { type: Boolean, default: true },
     spineTitle: String,
     title: { type: String, required: true },

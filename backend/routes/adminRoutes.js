@@ -1,19 +1,24 @@
 import { Router } from 'express'
 import {
   createAdminBlog,
-  createAdminProject,
   createAdminTeamMember,
   deleteAdminBlog,
   deleteAdminMessage,
-  deleteAdminProject,
   deleteAdminTeamMember,
   getAdminOverview,
   updateAdminBlog,
   updateAdminMessageStatus,
-  updateAdminProject,
   updateAdminTeamMember,
   uploadAdminMedia,
 } from '../controllers/adminController.js'
+import {
+  bulkUpdateAdminProjects,
+  createAdminProject,
+  deleteAdminProject,
+  duplicateAdminProject,
+  listAdminProjects,
+  updateAdminProject,
+} from '../controllers/adminProjectController.js'
 import { requireAdminAuth } from '../middleware/authMiddleware.js'
 
 const router = Router()
@@ -26,9 +31,13 @@ router.get('/overview', getAdminOverview)
 router.patch('/messages/:id', updateAdminMessageStatus)
 router.delete('/messages/:id', deleteAdminMessage)
 
-// Projects
+// Projects Management
+router.get('/projects', listAdminProjects)
 router.post('/projects', createAdminProject)
+router.post('/projects/bulk', bulkUpdateAdminProjects)
+router.post('/projects/:id/duplicate', duplicateAdminProject)
 router.put('/projects/:id', updateAdminProject)
+router.patch('/projects/:id', updateAdminProject)
 router.delete('/projects/:id', deleteAdminProject)
 
 // Team Members
