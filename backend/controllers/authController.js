@@ -1,6 +1,7 @@
 import { isDbConnected } from '../config/db.js'
 import Admin from '../models/Admin.js'
-import { signAuthToken, verifyPassword } from '../utils/security.js'
+import { recordActivity } from '../utils/activity.js'
+import { hashPassword, signAuthToken, verifyPassword } from '../utils/security.js'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -33,6 +34,13 @@ export async function loginAdmin(req, res, next) {
 
     admin.lastLoginAt = new Date()
     await admin.save()
+
+    await recordActivity({
+      action: 'Admin signed in',
+      detail: admin.email,
+      category: 'auth',
+      actor: admin.name,
+    })
 
     const token = signAuthToken({
       sub: String(admin._id),
@@ -77,6 +85,45 @@ export async function getAdminProfile(req, res, next) {
         lastLoginAt: admin.lastLoginAt,
       },
     })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+export async function updateAdminPassword(req, res, next) {
+  try {
+    const currentPassword = String(req.body?.currentPassword || '')
+    const newPassword = String(req.body?.newPassword || '')
+
+    if (!currentPassword || newPassword.length < 8) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Current password and a new password (at least 8 characters) are required.',
+      })
+    }
+
+    if (!isDbConnected()) {
+      return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
+    }
+
+    const admin = await Admin.findById(req.admin.id).select('+passwordHash +passwordSalt')
+    if (!admin || !verifyPassword(currentPassword, admin.passwordSalt, admin.passwordHash)) {
+      return res.status(401).json({ ok: false, error: 'Current password is incorrect.' })
+    }
+
+    const { salt, passwordHash } = hashPassword(newPassword)
+    admin.passwordSalt = salt
+    admin.passwordHash = passwordHash
+    await admin.save()
+
+    await recordActivity({
+      action: 'Admin password updated',
+      detail: admin.email,
+      category: 'auth',
+      actor: admin.name,
+    })
+
+    return res.json({ ok: true, message: 'Password updated successfully.' })
   } catch (err) {
     return next(err)
   }

@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isDbConnected } from '../config/db.js'
 import Message from '../models/Message.js'
+import { recordActivity } from '../utils/activity.js'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const FALLBACK_FILE = process.env.VERCEL
@@ -65,6 +66,12 @@ export async function createContactInquiry(req, res, next) {
 
     if (isDbConnected()) {
       await Message.create(doc)
+      await recordActivity({
+        action: 'New client inquiry received',
+        detail: `${doc.name}${doc.service ? ` · ${doc.service}` : ''}`,
+        category: 'inquiry',
+        actor: doc.name,
+      })
       return res.status(201).json({ ok: true, stored: 'mongodb' })
     }
 

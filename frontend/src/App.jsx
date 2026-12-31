@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useState } from 'react'
-import { Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { fetchProjects } from './api.js'
 import BackToTop from './components/BackToTop.jsx'
 import Footer from './components/Footer.jsx'
@@ -49,6 +49,14 @@ const LegalPage = lazy(() =>
 const NotFoundPage = lazy(() =>
   import('./pages/LegalAndNotFoundPages.jsx').then((m) => ({ default: m.NotFoundPage })),
 )
+const AdminLayout = lazy(() => import('./pages/admin/AdminLayout.jsx'))
+const AdminOverviewPage = lazy(() => import('./pages/admin/AdminOverviewPage.jsx'))
+const AdminInquiriesPage = lazy(() => import('./pages/admin/AdminInquiriesPage.jsx'))
+const AdminProjectsPage = lazy(() => import('./pages/admin/AdminProjectsPage.jsx'))
+const AdminTeamPage = lazy(() => import('./pages/admin/AdminTeamPage.jsx'))
+const AdminBlogsPage = lazy(() => import('./pages/admin/AdminBlogsPage.jsx'))
+const AdminMediaPage = lazy(() => import('./pages/admin/AdminMediaPage.jsx'))
+const AdminSettingsPage = lazy(() => import('./pages/admin/AdminSettingsPage.jsx'))
 
 function RouteFallback() {
   return (
@@ -139,15 +147,19 @@ export default function App() {
     navigate('/contact', { state: { inquiryPreset: nextPreset } })
   }
 
+  const isAdminRoute = pathname.startsWith('/admin')
+
   return (
     <>
-      <Navbar
-        scrolled={scrolled}
-        menu={menu}
-        setMenu={setMenu}
-        theme={theme}
-        toggleTheme={toggleTheme}
-      />
+      {!isAdminRoute && (
+        <Navbar
+          scrolled={scrolled}
+          menu={menu}
+          setMenu={setMenu}
+          theme={theme}
+          toggleTheme={toggleTheme}
+        />
+      )}
 
       <main className="relative z-10 w-full overflow-x-clip">
         <Suspense fallback={<RouteFallback />}>
@@ -180,13 +192,26 @@ export default function App() {
               element={<LegalPage pageKey="terms-and-conditions" />}
             />
             <Route path="/cookie-policy" element={<LegalPage pageKey="cookie-policy" />} />
+            <Route
+              path="/admin"
+              element={<AdminLayout theme={theme} toggleTheme={toggleTheme} />}
+            >
+              <Route index element={<AdminOverviewPage />} />
+              <Route path="inquiries" element={<AdminInquiriesPage />} />
+              <Route path="projects" element={<AdminProjectsPage />} />
+              <Route path="team" element={<AdminTeamPage />} />
+              <Route path="blogs" element={<AdminBlogsPage />} />
+              <Route path="media" element={<AdminMediaPage />} />
+              <Route path="settings" element={<AdminSettingsPage />} />
+              <Route path="*" element={<Navigate to="/admin" replace />} />
+            </Route>
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </Suspense>
-        <Footer />
+        {!isAdminRoute && <Footer />}
       </main>
 
-      <BackToTop hidden={menu} />
+      {!isAdminRoute && <BackToTop hidden={menu} />}
     </>
   )
 }

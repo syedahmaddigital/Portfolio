@@ -1,42 +1,269 @@
 import mongoose from 'mongoose'
-import { isDbConnected } from '../config/db.js'
+import { isCloudinaryConfigured, uploadImageToCloudinary } from '../config/cloudinary.js'
+import { getDbInfo, isDbConnected } from '../config/db.js'
+import ActivityLog from '../models/ActivityLog.js'
+import BlogPost from '../models/BlogPost.js'
 import Message from '../models/Message.js'
 import Project from '../models/Project.js'
+import TeamMember from '../models/TeamMember.js'
+import { recordActivity } from '../utils/activity.js'
+
+const PUBLISHED_SERVICES_COUNT = 87
+const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+function toSlug(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+}
+
+function normalizeArrayInput(value) {
+  if (Array.isArray(value)) {
+    return value.map((item) => String(item).trim()).filter(Boolean)
+  }
+  if (typeof value === 'string') {
+    return value
+      .split(/\r?\n|,/)
+      .map((item) => item.trim())
+      .filter(Boolean)
+  }
+  return []
+}
+
+function serializeMessage(m) {
+  return {
+    id: String(m._id),
+    name: m.name,
+    email: m.email,
+    phone: m.phone || '',
+    company: m.company || m.businessName || '',
+    service: m.service || '',
+    industry: m.industry || m.businessType || '',
+    project: m.project || '',
+    budget: m.budget || '',
+    message: m.message,
+    status: m.status || 'new',
+    createdAt: m.createdAt,
+  }
+}
+
+function serializeProject(p) {
+  return {
+    id: String(p._id),
+    _id: String(p._id),
+    slug: p.slug || toSlug(p.title),
+    title: p.title,
+    clientName: p.clientName || p.title,
+    category: p.category || 'Websites',
+    industry: p.industry || '',
+    projectType: p.projectType || (p.isClientWork === false ? 'Internal Product' : 'Client Work'),
+    year: p.year || String(new Date().getFullYear()),
+    coverImage: p.coverImage || '',
+    gallery: Array.isArray(p.gallery) ? p.gallery : [],
+    shortDescription: p.shortDescription || p.workSummary || '',
+    goal: p.goal || '',
+    workSummary: p.workSummary || '',
+    result: p.result || '',
+    deliverables: Array.isArray(p.deliverables) ? p.deliverables : [],
+    tags: Array.isArray(p.tags) ? p.tags : [],
+    live: p.live || '',
+    featured: Boolean(p.featured),
+    isClientWork: p.isClientWork !== false,
+    order: typeof p.order === 'number' ? p.order : 0,
+    createdAt: p.createdAt,
+  }
+}
+
+function serializeTeamMember(t) {
+  return {
+    id: String(t._id),
+    fullName: t.fullName,
+    designation: t.designation,
+    bio: t.bio || '',
+    expertise: Array.isArray(t.expertise) ? t.expertise : [],
+    photo: t.photo || '',
+    linkedin: t.linkedin || '',
+    github: t.github || '',
+    isFounder: Boolean(t.isFounder),
+    published: t.published !== false,
+    order: typeof t.order === 'number' ? t.order : 0,
+    createdAt: t.createdAt,
+  }
+}
+
+function serializeBlogPost(b) {
+  return {
+    id: String(b._id),
+    title: b.title,
+    slug: b.slug,
+    category: b.category || 'Web Development',
+    excerpt: b.excerpt || '',
+    content: b.content || '',
+    coverImage: b.coverImage || '',
+    authorName: b.authorName || 'Syed Ahmad Mohayyudin',
+    readingTime: b.readingTime || '5 min read',
+    status: b.status || 'draft',
+    publishedAt: b.publishedAt,
+    createdAt: b.createdAt,
+    updatedAt: b.updatedAt,
+  }
+}
+
+function serializeActivity(a) {
+  return {
+    id: String(a._id),
+    action: a.action,
+    detail: a.detail || '',
+    category: a.category || 'auth',
+    actor: a.actor || 'Admin',
+    createdAt: a.createdAt,
+  }
+}
+
+async function buildMonthlyInquiries(monthsBack = 6) {
+  const now = new Date()
+  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (monthsBack - 1), 1))
+
+  const rows = await Message.aggregate([
+    { $match: { createdAt: { $gte: start } } },
+    {
+      $group: {
+        _id: {
+          year: { $year: '$createdAt' },
+          month: { $month: '$createdAt' },
+        },
+        count: { $sum: 1 },
+      },
+    },
+  ])
+
+  const countsByKey = new Map(
+    rows.map((r) => [`${r._id.year}-${String(r._id.month).padStart(2, '0')}`, r.count]),
+  )
+
+  const series = []
+  for (let i = monthsBack - 1; i >= 0; i -= 1) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1))
+    const year = d.getUTCFullYear()
+    const monthIndex = d.getUTCMonth()
+    const key = `${year}-${String(monthIndex + 1).padStart(2, '0')}`
+    series.push({
+      key,
+      label: MONTH_LABELS[monthIndex],
+      year,
+      count: countsByKey.get(key) || 0,
+    })
+  }
+  return series
+}
 
 export async function getAdminOverview(_req, res, next) {
   try {
-    if (!isDbConnected()) {
+    const dbInfo = getDbInfo()
+    if (!dbInfo.connected) {
       return res.status(503).json({
         ok: false,
         error: 'Database is currently offline.',
       })
     }
 
-    const [messages, messagesCount, projectsCount] = await Promise.all([
-      Message.find().sort({ createdAt: -1 }).limit(25).lean(),
+    const [
+      messages,
+      messagesCount,
+      newMessagesCount,
+      convertedClientsCount,
+      projects,
+      projectsCount,
+      featuredCount,
+      teamMembers,
+      teamCount,
+      blogs,
+      blogsCount,
+      publishedBlogsCount,
+      recentActivities,
+      monthlyInquiries,
+    ] = await Promise.all([
+      Message.find().sort({ createdAt: -1 }).limit(50).lean(),
       Message.countDocuments(),
+      Message.countDocuments({ $or: [{ status: 'new' }, { status: { $exists: false } }] }),
+      Message.countDocuments({ status: 'converted' }),
+      Project.find().sort({ order: 1, createdAt: -1 }).lean(),
       Project.countDocuments(),
+      Project.countDocuments({ featured: true }),
+      TeamMember.find().sort({ order: 1, createdAt: 1 }).lean(),
+      TeamMember.countDocuments(),
+      BlogPost.find().sort({ updatedAt: -1 }).lean(),
+      BlogPost.countDocuments(),
+      BlogPost.countDocuments({ status: 'published' }),
+      ActivityLog.find().sort({ createdAt: -1 }).limit(12).lean(),
+      buildMonthlyInquiries(6),
     ])
 
     return res.json({
       ok: true,
+      system: {
+        db: dbInfo.state,
+        database: dbInfo.database,
+        cloudinary: isCloudinaryConfigured() ? 'configured' : 'not_configured',
+      },
       stats: {
         messagesCount,
+        newMessagesCount,
+        convertedClientsCount,
         projectsCount,
+        featuredCount,
+        teamCount,
+        servicesCount: PUBLISHED_SERVICES_COUNT,
+        blogsCount,
+        publishedBlogsCount,
       },
-      messages: messages.map((m) => ({
-        id: String(m._id),
-        name: m.name,
-        email: m.email,
-        phone: m.phone || '',
-        company: m.company || m.businessName || '',
-        service: m.service || '',
-        industry: m.industry || m.businessType || '',
-        budget: m.budget || '',
-        message: m.message,
-        createdAt: m.createdAt,
-      })),
+      monthlyInquiries,
+      messages: messages.map(serializeMessage),
+      projects: projects.map(serializeProject),
+      teamMembers: teamMembers.map(serializeTeamMember),
+      blogs: blogs.map(serializeBlogPost),
+      recentActivities: recentActivities.map(serializeActivity),
     })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+/* ==================== INQUIRIES ==================== */
+
+export async function updateAdminMessageStatus(req, res, next) {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
+    }
+
+    const { id } = req.params
+    const status = String(req.body?.status || '').trim().toLowerCase()
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({ ok: false, error: 'Invalid inquiry ID.' })
+    }
+    if (!['new', 'replied', 'converted', 'archived'].includes(status)) {
+      return res.status(400).json({ ok: false, error: 'Invalid status value.' })
+    }
+
+    const updated = await Message.findByIdAndUpdate(
+      id,
+      { $set: { status } },
+      { returnDocument: 'after' },
+    ).lean()
+    if (!updated) {
+      return res.status(404).json({ ok: false, error: 'Inquiry not found.' })
+    }
+
+    await recordActivity({
+      action: status === 'converted' ? 'Client marked as converted' : `Inquiry marked as ${status}`,
+      detail: `${updated.name} (${updated.email})`,
+      category: 'inquiry',
+      actor: req.admin?.name || 'Admin',
+    })
+
+    return res.json({ ok: true, message: serializeMessage(updated) })
   } catch (err) {
     return next(err)
   }
@@ -58,8 +285,433 @@ export async function deleteAdminMessage(req, res, next) {
       return res.status(404).json({ ok: false, error: 'Inquiry not found.' })
     }
 
+    await recordActivity({
+      action: 'Inquiry deleted',
+      detail: `${deleted.name} (${deleted.email})`,
+      category: 'inquiry',
+      actor: req.admin?.name || 'Admin',
+    })
+
     return res.json({ ok: true, deletedId: id })
   } catch (err) {
     return next(err)
+  }
+}
+
+/* ==================== PROJECTS ==================== */
+
+export async function createAdminProject(req, res, next) {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
+    }
+
+    const body = req.body ?? {}
+    const title = String(body.title || '').trim()
+    if (title.length < 2) {
+      return res.status(400).json({ ok: false, error: 'Project title is required.' })
+    }
+
+    const coverImage = String(body.coverImage || '').trim()
+    const count = await Project.countDocuments()
+
+    const created = await Project.create({
+      slug: toSlug(body.slug || title),
+      title,
+      clientName: String(body.clientName || title).trim(),
+      spineTitle: title,
+      category: String(body.category || 'Websites').trim(),
+      industry: String(body.industry || '').trim(),
+      projectType: String(body.projectType || 'Client Work').trim(),
+      year: String(body.year || new Date().getFullYear()).trim(),
+      coverImage,
+      gallery: coverImage ? [coverImage] : [],
+      shortDescription: String(body.shortDescription || '').trim(),
+      goal: String(body.goal || body.shortDescription || '').trim(),
+      workSummary: String(body.workSummary || body.shortDescription || '').trim(),
+      result: String(body.result || '').trim(),
+      deliverables: normalizeArrayInput(body.deliverables),
+      tags: normalizeArrayInput(body.tags),
+      live: String(body.live || '').trim(),
+      featured: Boolean(body.featured),
+      isClientWork: body.projectType !== 'Internal Product' && body.projectType !== 'Concept',
+      order: typeof body.order === 'number' ? body.order : count,
+    })
+
+    await recordActivity({
+      action: 'New project added',
+      detail: `${created.title} (${created.category})`,
+      category: 'project',
+      actor: req.admin?.name || 'Admin',
+    })
+
+    return res.status(201).json({ ok: true, project: serializeProject(created) })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+export async function updateAdminProject(req, res, next) {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
+    }
+
+    const { id } = req.params
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({ ok: false, error: 'Invalid project ID.' })
+    }
+
+    const body = req.body ?? {}
+    const update = {}
+
+    if (body.title !== undefined) {
+      const title = String(body.title).trim()
+      if (title.length < 2) {
+        return res.status(400).json({ ok: false, error: 'Project title is required.' })
+      }
+      update.title = title
+      update.spineTitle = title
+      if (!body.slug) update.slug = toSlug(title)
+    }
+    if (body.slug !== undefined && String(body.slug).trim()) {
+      update.slug = toSlug(body.slug)
+    }
+    if (body.category !== undefined) update.category = String(body.category).trim()
+    if (body.industry !== undefined) update.industry = String(body.industry).trim()
+    if (body.projectType !== undefined) {
+      update.projectType = String(body.projectType).trim()
+      update.isClientWork = update.projectType !== 'Internal Product' && update.projectType !== 'Concept'
+    }
+    if (body.year !== undefined) update.year = String(body.year).trim()
+    if (body.coverImage !== undefined) {
+      const cover = String(body.coverImage).trim()
+      update.coverImage = cover
+      if (cover) update.gallery = [cover]
+    }
+    if (body.shortDescription !== undefined) update.shortDescription = String(body.shortDescription).trim()
+    if (body.goal !== undefined) update.goal = String(body.goal).trim()
+    if (body.workSummary !== undefined) update.workSummary = String(body.workSummary).trim()
+    if (body.result !== undefined) update.result = String(body.result).trim()
+    if (body.live !== undefined) update.live = String(body.live).trim()
+    if (body.featured !== undefined) update.featured = Boolean(body.featured)
+    if (body.deliverables !== undefined) update.deliverables = normalizeArrayInput(body.deliverables)
+    if (body.tags !== undefined) update.tags = normalizeArrayInput(body.tags)
+
+    const updated = await Project.findByIdAndUpdate(
+      id,
+      { $set: update },
+      { returnDocument: 'after' },
+    ).lean()
+
+    if (!updated) {
+      return res.status(404).json({ ok: false, error: 'Project not found.' })
+    }
+
+    await recordActivity({
+      action: 'Project updated',
+      detail: updated.title,
+      category: 'project',
+      actor: req.admin?.name || 'Admin',
+    })
+
+    return res.json({ ok: true, project: serializeProject(updated) })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+export async function deleteAdminProject(req, res, next) {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
+    }
+
+    const { id } = req.params
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({ ok: false, error: 'Invalid project ID.' })
+    }
+
+    const deleted = await Project.findByIdAndDelete(id)
+    if (!deleted) {
+      return res.status(404).json({ ok: false, error: 'Project not found.' })
+    }
+
+    await recordActivity({
+      action: 'Project removed',
+      detail: deleted.title,
+      category: 'project',
+      actor: req.admin?.name || 'Admin',
+    })
+
+    return res.json({ ok: true, deletedId: id })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+/* ==================== TEAM MEMBERS ==================== */
+
+export async function createAdminTeamMember(req, res, next) {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
+    }
+
+    const body = req.body ?? {}
+    const fullName = String(body.fullName || '').trim()
+    const designation = String(body.designation || '').trim()
+    if (fullName.length < 2 || designation.length < 2) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Full name and designation are required.',
+      })
+    }
+
+    const count = await TeamMember.countDocuments()
+    const created = await TeamMember.create({
+      fullName,
+      designation,
+      bio: String(body.bio || '').trim(),
+      expertise: normalizeArrayInput(body.expertise),
+      photo: String(body.photo || '').trim(),
+      linkedin: String(body.linkedin || '').trim(),
+      github: String(body.github || '').trim(),
+      isFounder: Boolean(body.isFounder),
+      published: body.published !== false,
+      order: count,
+    })
+
+    await recordActivity({
+      action: 'Team member added',
+      detail: `${created.fullName} · ${created.designation}`,
+      category: 'team',
+      actor: req.admin?.name || 'Admin',
+    })
+
+    return res.status(201).json({ ok: true, teamMember: serializeTeamMember(created) })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+export async function updateAdminTeamMember(req, res, next) {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
+    }
+
+    const { id } = req.params
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({ ok: false, error: 'Invalid team member ID.' })
+    }
+
+    const body = req.body ?? {}
+    const update = {}
+    if (body.fullName !== undefined) update.fullName = String(body.fullName).trim()
+    if (body.designation !== undefined) update.designation = String(body.designation).trim()
+    if (body.bio !== undefined) update.bio = String(body.bio).trim()
+    if (body.expertise !== undefined) update.expertise = normalizeArrayInput(body.expertise)
+    if (body.photo !== undefined) update.photo = String(body.photo).trim()
+    if (body.linkedin !== undefined) update.linkedin = String(body.linkedin).trim()
+    if (body.github !== undefined) update.github = String(body.github).trim()
+    if (body.published !== undefined) update.published = Boolean(body.published)
+
+    const updated = await TeamMember.findByIdAndUpdate(
+      id,
+      { $set: update },
+      { returnDocument: 'after' },
+    ).lean()
+    if (!updated) {
+      return res.status(404).json({ ok: false, error: 'Team member not found.' })
+    }
+
+    await recordActivity({
+      action: 'Team member updated',
+      detail: updated.fullName,
+      category: 'team',
+      actor: req.admin?.name || 'Admin',
+    })
+
+    return res.json({ ok: true, teamMember: serializeTeamMember(updated) })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+export async function deleteAdminTeamMember(req, res, next) {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
+    }
+
+    const { id } = req.params
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({ ok: false, error: 'Invalid team member ID.' })
+    }
+
+    const deleted = await TeamMember.findByIdAndDelete(id)
+    if (!deleted) {
+      return res.status(404).json({ ok: false, error: 'Team member not found.' })
+    }
+
+    await recordActivity({
+      action: 'Team member removed',
+      detail: deleted.fullName,
+      category: 'team',
+      actor: req.admin?.name || 'Admin',
+    })
+
+    return res.json({ ok: true, deletedId: id })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+/* ==================== BLOGS ==================== */
+
+export async function createAdminBlog(req, res, next) {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
+    }
+
+    const body = req.body ?? {}
+    const title = String(body.title || '').trim()
+    if (title.length < 3) {
+      return res.status(400).json({ ok: false, error: 'Blog title is required.' })
+    }
+
+    const baseSlug = toSlug(body.slug || title)
+    const existing = await BlogPost.findOne({ slug: baseSlug }).lean()
+    const slug = existing ? `${baseSlug}-${Date.now().toString().slice(-4)}` : baseSlug
+    const status = body.status === 'published' ? 'published' : 'draft'
+
+    const created = await BlogPost.create({
+      title,
+      slug,
+      category: String(body.category || 'Web Development').trim(),
+      excerpt: String(body.excerpt || '').trim(),
+      content: String(body.content || '').trim(),
+      coverImage: String(body.coverImage || '').trim(),
+      authorName: String(body.authorName || req.admin?.name || 'Syed Ahmad Mohayyudin').trim(),
+      readingTime: String(body.readingTime || '5 min read').trim(),
+      status,
+      publishedAt: status === 'published' ? new Date() : null,
+    })
+
+    await recordActivity({
+      action: status === 'published' ? 'Blog article published' : 'Blog draft created',
+      detail: created.title,
+      category: 'blog',
+      actor: req.admin?.name || 'Admin',
+    })
+
+    return res.status(201).json({ ok: true, blog: serializeBlogPost(created) })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+export async function updateAdminBlog(req, res, next) {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
+    }
+
+    const { id } = req.params
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({ ok: false, error: 'Invalid blog ID.' })
+    }
+
+    const body = req.body ?? {}
+    const update = {}
+    if (body.title !== undefined) update.title = String(body.title).trim()
+    if (body.category !== undefined) update.category = String(body.category).trim()
+    if (body.excerpt !== undefined) update.excerpt = String(body.excerpt).trim()
+    if (body.content !== undefined) update.content = String(body.content).trim()
+    if (body.coverImage !== undefined) update.coverImage = String(body.coverImage).trim()
+    if (body.readingTime !== undefined) update.readingTime = String(body.readingTime).trim()
+    if (body.status !== undefined && ['draft', 'published'].includes(body.status)) {
+      update.status = body.status
+      if (body.status === 'published') update.publishedAt = new Date()
+    }
+
+    const updated = await BlogPost.findByIdAndUpdate(
+      id,
+      { $set: update },
+      { returnDocument: 'after' },
+    ).lean()
+    if (!updated) {
+      return res.status(404).json({ ok: false, error: 'Blog post not found.' })
+    }
+
+    await recordActivity({
+      action: updated.status === 'published' ? 'Blog published / updated' : 'Blog draft updated',
+      detail: updated.title,
+      category: 'blog',
+      actor: req.admin?.name || 'Admin',
+    })
+
+    return res.json({ ok: true, blog: serializeBlogPost(updated) })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+export async function deleteAdminBlog(req, res, next) {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
+    }
+
+    const { id } = req.params
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({ ok: false, error: 'Invalid blog ID.' })
+    }
+
+    const deleted = await BlogPost.findByIdAndDelete(id)
+    if (!deleted) {
+      return res.status(404).json({ ok: false, error: 'Blog post not found.' })
+    }
+
+    await recordActivity({
+      action: 'Blog deleted',
+      detail: deleted.title,
+      category: 'blog',
+      actor: req.admin?.name || 'Admin',
+    })
+
+    return res.json({ ok: true, deletedId: id })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+/* ==================== CLOUDINARY MEDIA UPLOAD ==================== */
+
+export async function uploadAdminMedia(req, res) {
+  try {
+    const file = String(req.body?.file || '').trim()
+    const folder = String(req.body?.folder || '').trim() || undefined
+
+    if (!file || !file.startsWith('data:image/')) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Please select a valid image file to upload.',
+      })
+    }
+
+    const uploaded = await uploadImageToCloudinary(file, { folder })
+    await recordActivity({
+      action: 'Image uploaded to Cloudinary',
+      detail: uploaded.publicId,
+      category: 'media',
+      actor: req.admin?.name || 'Admin',
+    })
+
+    return res.status(201).json({ ok: true, media: uploaded })
+  } catch (err) {
+    return res.status(400).json({ ok: false, error: err.message || 'Image upload failed.' })
   }
 }

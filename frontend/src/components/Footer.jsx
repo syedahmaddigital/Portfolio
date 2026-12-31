@@ -1,5 +1,5 @@
 import { Suspense, lazy, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { brand, footerData } from '../data.js'
 
 const AdminLoginModal = lazy(() => import('./AdminLoginModal.jsx'))
@@ -97,12 +97,21 @@ function LockIcon({ unlocked = false, className = 'h-3.5 w-3.5' }) {
 }
 
 export default function Footer() {
+  const navigate = useNavigate()
   const [openGroup, setOpenGroup] = useState(null)
   const [adminOpen, setAdminOpen] = useState(false)
   const [isAdminSignedIn, setIsAdminSignedIn] = useState(() => {
     if (typeof window === 'undefined') return false
     return Boolean(window.sessionStorage.getItem('sa-admin-token'))
   })
+
+  const handleLockClick = () => {
+    if (typeof window !== 'undefined' && window.sessionStorage.getItem('sa-admin-token')) {
+      navigate('/admin')
+      return
+    }
+    setAdminOpen(true)
+  }
 
   const toggleGroup = (name) => {
     setOpenGroup((curr) => (curr === name ? null : name))
@@ -329,9 +338,9 @@ export default function Footer() {
 
             <button
               type="button"
-              onClick={() => setAdminOpen(true)}
-              aria-label={isAdminSignedIn ? 'Open admin console' : 'Admin login'}
-              title={isAdminSignedIn ? 'Admin console (Signed in)' : 'Admin login'}
+              onClick={handleLockClick}
+              aria-label={isAdminSignedIn ? 'Open admin dashboard' : 'Admin login'}
+              title={isAdminSignedIn ? 'Open Admin Dashboard' : 'Admin login'}
               className={`grid h-8 w-8 place-content-center rounded-[8px] border transition-colors duration-200 ${
                 isAdminSignedIn
                   ? 'border-[#22D3EE]/50 text-[#22D3EE] hover:border-[#22D3EE]'

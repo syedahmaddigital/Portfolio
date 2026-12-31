@@ -14,6 +14,11 @@ const messageSchema = new mongoose.Schema(
     service: { type: String, trim: true, maxlength: 80 },
     budget: { type: String, trim: true, maxlength: 40 },
     message: { type: String, required: true, trim: true, maxlength: 2000 },
+    status: {
+      type: String,
+      enum: ['new', 'replied', 'converted', 'archived'],
+      default: 'new',
+    },
     ip: String,
   },
   { timestamps: true },

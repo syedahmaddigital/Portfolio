@@ -1,0 +1,518 @@
+import { Suspense, useCallback, useEffect, useState } from 'react'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { fetchAdminOverview, fetchAdminProfile, loginAdmin } from '../../api.js'
+import SEO from '../../components/ui/SEO.jsx'
+import { brand } from '../../data.js'
+import { ADMIN_TOKEN_KEY, adminInputCls } from './adminUtils.js'
+
+function NavIcon({ id, className = 'h-[18px] w-[18px]' }) {
+  switch (id) {
+    case 'overview':
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="9" rx="1.5" />
+          <rect x="14" y="3" width="7" height="5" rx="1.5" />
+          <rect x="14" y="12" width="7" height="9" rx="1.5" />
+          <rect x="3" y="16" width="7" height="5" rx="1.5" />
+        </svg>
+      )
+    case 'inquiries':
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z" />
+          <path d="m22 8-10 6L2 8" />
+        </svg>
+      )
+    case 'projects':
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
+        </svg>
+      )
+    case 'team':
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+        </svg>
+      )
+    case 'blogs':
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+          <path d="M8 7h8M8 11h6" />
+        </svg>
+      )
+    case 'media':
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="2" />
+          <circle cx="8.5" cy="9.5" r="1.5" />
+          <path d="m21 15-5-5L5 20" />
+        </svg>
+      )
+    case 'settings':
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+        </svg>
+      )
+    default:
+      return null
+  }
+}
+
+const ROUTE_TITLES = {
+  '/admin': 'Overview',
+  '/admin/inquiries': 'Inquiries',
+  '/admin/projects': 'Projects',
+  '/admin/team': 'Team Members',
+  '/admin/blogs': 'Blogs',
+  '/admin/media': 'Media (Cloudinary)',
+  '/admin/settings': 'Settings',
+}
+
+export default function AdminLayout({ theme = 'dark', toggleTheme }) {
+  const { pathname } = useLocation()
+  const [token, setToken] = useState(() => {
+    if (typeof window === 'undefined') return ''
+    return window.sessionStorage.getItem(ADMIN_TOKEN_KEY) || ''
+  })
+  const [admin, setAdmin] = useState(null)
+  const [overview, setOverview] = useState(null)
+  const [uploadedAssets, setUploadedAssets] = useState([])
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [banner, setBanner] = useState({ type: '', text: '' })
+
+  // Direct login gate state when visiting any /admin/* route while signed out
+  const [loginEmail, setLoginEmail] = useState('')
+  const [loginPassword, setLoginPassword] = useState('')
+  const [loginBusy, setLoginBusy] = useState(false)
+  const [loginError, setLoginError] = useState('')
+
+  const clearSession = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.removeItem(ADMIN_TOKEN_KEY)
+    }
+    setToken('')
+    setAdmin(null)
+    setOverview(null)
+  }, [])
+
+  const notify = useCallback((type, text) => {
+    setBanner({ type, text })
+  }, [])
+
+  const refreshData = useCallback(
+    async (overrideToken) => {
+      const activeToken = overrideToken || token
+      if (!activeToken) return
+      setLoading(true)
+      try {
+        const [profileRes, overviewRes] = await Promise.all([
+          fetchAdminProfile(activeToken),
+          fetchAdminOverview(activeToken),
+        ])
+        setAdmin(profileRes.admin)
+        setOverview(overviewRes)
+      } catch (err) {
+        if (
+          err.message?.toLowerCase().includes('session') ||
+          err.message?.toLowerCase().includes('authentication')
+        ) {
+          clearSession()
+        } else {
+          notify('error', err.message || 'Could not load dashboard data.')
+        }
+      } finally {
+        setLoading(false)
+      }
+    },
+    [token, clearSession, notify],
+  )
+
+  useEffect(() => {
+    if (!token) return undefined
+    let alive = true
+    Promise.all([fetchAdminProfile(token), fetchAdminOverview(token)])
+      .then(([profileRes, overviewRes]) => {
+        if (!alive) return
+        setAdmin(profileRes.admin)
+        setOverview(overviewRes)
+      })
+      .catch((err) => {
+        if (!alive) return
+        if (
+          err.message?.toLowerCase().includes('session') ||
+          err.message?.toLowerCase().includes('authentication')
+        ) {
+          clearSession()
+        } else {
+          setBanner({ type: 'error', text: err.message || 'Could not load dashboard data.' })
+        }
+      })
+    return () => {
+      alive = false
+    }
+  }, [token, clearSession])
+
+  useEffect(() => {
+    if (!sidebarOpen) return undefined
+    const onKey = (e) => {
+      if (e.key === 'Escape') setSidebarOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [sidebarOpen])
+
+  const handleLoginSubmit = async (e) => {
+    e.preventDefault()
+    if (loginBusy) return
+    setLoginError('')
+    const cleanEmail = loginEmail.trim().toLowerCase()
+    if (!cleanEmail || !loginPassword) {
+      setLoginError('Please enter your admin email and password.')
+      return
+    }
+    setLoginBusy(true)
+    try {
+      const data = await loginAdmin({ email: cleanEmail, password: loginPassword })
+      if (typeof window !== 'undefined') {
+        window.sessionStorage.setItem(ADMIN_TOKEN_KEY, data.token)
+      }
+      setToken(data.token)
+      setAdmin(data.admin)
+      setLoginPassword('')
+    } catch (err) {
+      setLoginError(err.message || 'Invalid email or password.')
+    } finally {
+      setLoginBusy(false)
+    }
+  }
+
+  const stats = overview?.stats || {}
+  const pageTitle = ROUTE_TITLES[pathname] || 'Overview'
+
+  const navItems = [
+    { id: 'overview', to: '/admin', label: 'Overview', end: true },
+    { id: 'inquiries', to: '/admin/inquiries', label: 'Inquiries', badge: stats.newMessagesCount || 0 },
+    { id: 'projects', to: '/admin/projects', label: 'Projects', badge: stats.projectsCount || 0 },
+    { id: 'team', to: '/admin/team', label: 'Team Members', badge: stats.teamCount || 0 },
+    { id: 'blogs', to: '/admin/blogs', label: 'Blogs', badge: stats.publishedBlogsCount || 0 },
+    { id: 'media', to: '/admin/media', label: 'Media (Cloudinary)' },
+    { id: 'settings', to: '/admin/settings', label: 'Settings' },
+  ]
+
+  if (!token) {
+    return (
+      <>
+        <SEO title="Admin Sign In" path="/admin" noIndex />
+        <div className="flex min-h-screen items-center justify-center bg-canvas px-4 py-12 text-foreground">
+          <div className="w-full max-w-md space-y-6 rounded-[16px] border border-line bg-surface p-6 shadow-[0_24px_64px_rgba(0,0,0,0.28)] sm:p-8">
+            <div className="flex items-center justify-between gap-3">
+              <Link to="/" className="inline-flex items-center gap-2.5">
+                <img src={brand.logo} alt="" aria-hidden="true" width="34" height="34" className="h-8 w-8 object-contain" />
+                <span className="leading-tight">
+                  <span className="block font-display text-[15px] font-bold text-foreground">
+                    {brand.shortName}
+                  </span>
+                  <span className="block text-[9.5px] font-semibold uppercase tracking-[0.2em] text-accent-text">
+                    Admin Console
+                  </span>
+                </span>
+              </Link>
+              <Link to="/" className="text-[13px] font-medium text-secondary hover:text-foreground">
+                ← Website
+              </Link>
+            </div>
+
+            <div className="space-y-1.5">
+              <h1 className="font-display text-2xl font-extrabold tracking-[-0.025em] text-foreground">
+                Sign in to Dashboard
+              </h1>
+              <p className="text-[14px] text-secondary">
+                Manage projects, team members, blogs, client inquiries and Cloudinary media.
+              </p>
+            </div>
+
+            {loginError && (
+              <div
+                role="alert"
+                className="rounded-[10px] border border-rose-400/40 bg-rose-500/10 px-3.5 py-2.5 text-[13.5px] text-rose-300 [html[data-theme='light']_&]:text-rose-700"
+              >
+                {loginError}
+              </div>
+            )}
+
+            <form onSubmit={handleLoginSubmit} noValidate className="space-y-4">
+              <div>
+                <label htmlFor="dash-login-email" className="mb-1.5 block text-[13.5px] font-medium text-foreground">
+                  Admin Email
+                </label>
+                <input
+                  id="dash-login-email"
+                  type="email"
+                  required
+                  autoComplete="username"
+                  placeholder="syedahmaddigital@gmail.com"
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                  className={adminInputCls}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="dash-login-password" className="mb-1.5 block text-[13.5px] font-medium text-foreground">
+                  Password
+                </label>
+                <input
+                  id="dash-login-password"
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  placeholder="Enter your password"
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  className={adminInputCls}
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={loginBusy}
+                className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-[10px] bg-brand px-5 text-[14.5px] font-semibold text-navy transition-colors hover:bg-[#47DEF2] disabled:opacity-55"
+              >
+                <span>{loginBusy ? 'Signing In...' : 'Open Dashboard ↗'}</span>
+              </button>
+            </form>
+          </div>
+        </div>
+      </>
+    )
+  }
+
+  return (
+    <>
+      <SEO title={`Admin — ${pageTitle}`} path={pathname} noIndex />
+
+      <div className="flex min-h-screen bg-canvas text-foreground">
+        {sidebarOpen && (
+          <div
+            onClick={() => setSidebarOpen(false)}
+            className="fixed inset-0 z-40 bg-[#080F1C]/75 backdrop-blur-sm lg:hidden"
+            aria-hidden="true"
+          />
+        )}
+
+        {/* SIDEBAR WITH REAL REACT ROUTER NAVLINKS */}
+        <aside
+          aria-label="Admin sidebar navigation"
+          className={`fixed inset-y-0 left-0 z-50 flex w-[260px] flex-col justify-between border-r border-line bg-[#080F1C] text-[#FFFFFF] transition-transform duration-200 ease-out lg:static lg:translate-x-0 [html[data-theme='light']_&]:bg-white [html[data-theme='light']_&]:text-ink ${
+            sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+          }`}
+        >
+          <div>
+            <div className="flex h-[68px] items-center justify-between border-b border-line px-5">
+              <Link to="/admin" className="inline-flex items-center gap-2.5">
+                <img src={brand.logo} alt="" aria-hidden="true" width="32" height="32" className="h-8 w-8 shrink-0 object-contain" />
+                <span className="leading-tight">
+                  <span className="block font-display text-[14.5px] font-bold tracking-[-0.02em]">
+                    {brand.shortName}
+                  </span>
+                  <span className="block text-[9.5px] font-semibold uppercase tracking-[0.2em] text-accent-text">
+                    Admin Panel
+                  </span>
+                </span>
+              </Link>
+
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(false)}
+                aria-label="Close sidebar"
+                className="grid h-9 w-9 place-content-center rounded-[8px] border border-line text-secondary hover:text-foreground lg:hidden"
+              >
+                ✕
+              </button>
+            </div>
+
+            <nav className="space-y-1 p-3.5" aria-label="Dashboard sections">
+              <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-secondary">
+                Workspace
+              </p>
+              {navItems.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  onClick={() => {
+                    setSidebarOpen(false)
+                    setBanner({ type: '', text: '' })
+                  }}
+                  className={({ isActive }) =>
+                    `flex min-h-[42px] w-full items-center justify-between rounded-[10px] px-3 py-2 text-[14px] font-medium transition-colors ${
+                      isActive
+                        ? 'bg-brand font-semibold text-navy'
+                        : 'text-secondary hover:bg-surface hover:text-foreground'
+                    }`
+                  }
+                >
+                  {({ isActive }) => (
+                    <>
+                      <span className="flex items-center gap-2.5">
+                        <NavIcon id={item.id} />
+                        <span>{item.label}</span>
+                      </span>
+                      {typeof item.badge === 'number' && item.badge > 0 && (
+                        <span
+                          className={`rounded-md px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
+                            isActive ? 'bg-navy/15 text-navy' : 'bg-surface text-accent-text'
+                          }`}
+                        >
+                          {item.badge}
+                        </span>
+                      )}
+                    </>
+                  )}
+                </NavLink>
+              ))}
+            </nav>
+          </div>
+
+          <div className="space-y-2 border-t border-line p-3.5">
+            <div className="flex items-center justify-between gap-2 rounded-[10px] border border-line bg-surface/60 px-3 py-2 text-[12.5px]">
+              <span className="flex items-center gap-2 text-secondary">
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    overview?.system?.db === 'connected' ? 'bg-emerald-400' : 'bg-amber-400'
+                  }`}
+                />
+                <span>MongoDB Atlas</span>
+              </span>
+              <span className="font-semibold text-foreground">
+                {overview?.system?.db === 'connected' ? 'Live' : 'Syncing'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className="min-h-[38px] rounded-[9px] border border-line px-2.5 text-[12.5px] font-medium text-secondary transition-colors hover:border-line-strong hover:text-foreground"
+              >
+                {theme === 'dark' ? 'Light Mode' : 'Dark Mode'}
+              </button>
+              <Link
+                to="/"
+                className="inline-flex min-h-[38px] items-center justify-center rounded-[9px] border border-line px-2.5 text-[12.5px] font-medium text-secondary transition-colors hover:border-line-strong hover:text-foreground"
+              >
+                View Website ↗
+              </Link>
+            </div>
+
+            <button
+              type="button"
+              onClick={clearSession}
+              className="min-h-[40px] w-full rounded-[9px] border border-line text-[13px] font-semibold text-rose-400 transition-colors hover:border-rose-400/50 hover:bg-rose-500/10 [html[data-theme='light']_&]:text-rose-700"
+            >
+              Sign Out
+            </button>
+          </div>
+        </aside>
+
+        {/* MAIN CONTENT SHELL + NESTED ROUTE OUTLET */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="sticky top-0 z-30 flex h-[68px] items-center justify-between gap-4 border-b border-line bg-canvas/95 px-4 backdrop-blur-md sm:px-6 lg:px-8">
+            <div className="flex min-w-0 items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                aria-label="Open sidebar navigation"
+                className="grid h-10 w-10 shrink-0 place-content-center rounded-[9px] border border-line text-foreground hover:bg-surface lg:hidden"
+              >
+                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                  <path d="M4 7h16M4 12h16M4 17h16" />
+                </svg>
+              </button>
+
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-accent-text">
+                  Admin / {pageTitle}
+                </p>
+                <h1 className="truncate font-display text-[19px] font-extrabold tracking-[-0.025em] text-foreground sm:text-[21px]">
+                  {pageTitle}
+                </h1>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
+              <button
+                type="button"
+                onClick={() => refreshData()}
+                disabled={loading}
+                className="min-h-[38px] rounded-[9px] border border-line-strong px-3.5 text-[13px] font-medium text-foreground transition-colors hover:bg-surface disabled:opacity-50"
+              >
+                {loading ? 'Syncing...' : 'Refresh'}
+              </button>
+
+              <div className="hidden items-center gap-2.5 rounded-[10px] border border-line bg-surface px-3 py-1.5 sm:flex">
+                <span className="grid h-7 w-7 place-content-center rounded-md bg-brand text-[11px] font-extrabold text-navy">
+                  SA
+                </span>
+                <span className="text-[12.5px] leading-tight">
+                  <span className="block font-semibold text-foreground">{admin?.name || 'Admin'}</span>
+                  <span className="block text-[11px] text-secondary">{admin?.email || 'syedahmaddigital@gmail.com'}</span>
+                </span>
+              </div>
+            </div>
+          </header>
+
+          <div className="mx-auto w-full max-w-6xl flex-1 space-y-6 p-4 sm:p-6 lg:p-8">
+            {banner.text && (
+              <div
+                role={banner.type === 'error' ? 'alert' : 'status'}
+                className={`flex items-center justify-between gap-4 rounded-[12px] border px-4 py-3 text-[13.5px] ${
+                  banner.type === 'error'
+                    ? 'border-rose-400/40 bg-rose-500/10 text-rose-300 [html[data-theme="light"]_&]:text-rose-800'
+                    : 'border-emerald-400/35 bg-emerald-500/10 text-emerald-300 [html[data-theme="light"]_&]:text-emerald-800'
+                }`}
+              >
+                <span>{banner.text}</span>
+                <button
+                  type="button"
+                  onClick={() => setBanner({ type: '', text: '' })}
+                  className="text-xs font-semibold opacity-75 hover:opacity-100"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
+
+            <Suspense
+              fallback={
+                <div className="py-12 text-center text-[14px] text-secondary">
+                  Loading workspace...
+                </div>
+              }
+            >
+              <Outlet
+                context={{
+                  token,
+                  admin,
+                  overview,
+                  refreshData,
+                  notify,
+                  uploadedAssets,
+                  setUploadedAssets,
+                }}
+              />
+            </Suspense>
+          </div>
+        </div>
+      </div>
+    </>
+  )
+}

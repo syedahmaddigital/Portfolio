@@ -1,5 +1,9 @@
 import { Router } from 'express'
-import { getAdminProfile, loginAdmin } from '../controllers/authController.js'
+import {
+  getAdminProfile,
+  loginAdmin,
+  updateAdminPassword,
+} from '../controllers/authController.js'
 import { requireAdminAuth } from '../middleware/authMiddleware.js'
 import { createRateLimiter } from '../middleware/rateLimit.js'
 
@@ -13,5 +17,6 @@ const loginRateLimiter = createRateLimiter({
 
 router.post('/login', loginRateLimiter, loginAdmin)
 router.get('/me', requireAdminAuth, getAdminProfile)
+router.patch('/password', requireAdminAuth, updateAdminPassword)
 
 export default router

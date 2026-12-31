@@ -13,17 +13,33 @@ const app = express()
 app.set('trust proxy', 1)
 
 app.use(
-  cors({
-    origin(origin, cb) {
-      // Allow same-origin requests and configured live domains
-      if (!origin || env.allowedOrigins.includes('*') || env.allowedOrigins.includes(origin)) {
-        return cb(null, true)
-      }
-      return cb(new Error('Origin not allowed by CORS'))
-    },
+  cors((req, cb) => {
+    const origin = req.headers.origin
+    const host = req.headers.host
+    const isSameHost =
+      origin &&
+      host &&
+      (origin === `http://${host}` || origin === `https://${host}`)
+    const isLocalDev =
+      env.nodeEnv !== 'production' &&
+      origin &&
+      /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
+
+    if (
+      !origin ||
+      isSameHost ||
+      isLocalDev ||
+      env.allowedOrigins.includes('*') ||
+      env.allowedOrigins.includes(origin)
+    ) {
+      return cb(null, { origin: true })
+    }
+    return cb(new Error('Origin not allowed by CORS'))
   }),
 )
 
+// Apply larger JSON body parser specifically for authenticated media uploads; keep 20kb strict default elsewhere
+app.use('/api/admin/upload', express.json({ limit: '8mb' }))
 app.use(express.json({ limit: '20kb' }))
 
 // MVC API routes
