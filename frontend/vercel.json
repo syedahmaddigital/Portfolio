@@ -61,11 +61,19 @@
   "rewrites": [
     {
       "source": "/admin",
-      "destination": "/index.html"
+      "destination": "/"
     },
     {
-      "source": "/admin/(.*)",
-      "destination": "/index.html"
+      "source": "/admin/:path*",
+      "destination": "/"
+    },
+    {
+      "source": "/work/:path*",
+      "destination": "/"
+    },
+    {
+      "source": "/blog/:path*",
+      "destination": "/"
     }
   ],
   "cleanUrls": true,

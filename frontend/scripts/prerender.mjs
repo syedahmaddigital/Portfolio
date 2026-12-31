@@ -490,6 +490,37 @@ function renderRoute(template, route) {
 
 const rawTemplate = await readFile(path.join(distDir, 'index.html'), 'utf8')
 
+// Admin SPA shell routes: written as static noindex entry files so direct URL
+// navigation and browser refresh always return HTTP 200 on Vercel (even with cleanUrls: true),
+// while staying strictly excluded from sitemap.xml and search indexing.
+const adminShellRoutes = [
+  { path: '/admin', title: 'Admin Dashboard | Syed Ahmad Digital' },
+  { path: '/admin/inquiries', title: 'Admin — Inquiries | Syed Ahmad Digital' },
+  { path: '/admin/projects', title: 'Admin — Projects | Syed Ahmad Digital' },
+  { path: '/admin/team', title: 'Admin — Team Members | Syed Ahmad Digital' },
+  { path: '/admin/blogs', title: 'Admin — Blogs | Syed Ahmad Digital' },
+  { path: '/admin/media', title: 'Admin — Media | Syed Ahmad Digital' },
+  { path: '/admin/settings', title: 'Admin — Settings | Syed Ahmad Digital' },
+]
+
+function renderAdminShell(template, adminRoute) {
+  let html = template
+  html = html.replace(/<title>[^<]*<\/title>/, `<title>${esc(adminRoute.title)}</title>`)
+  html = html.replace(
+    /<meta name="robots"[^>]*>/,
+    '<meta name="robots" content="noindex, nofollow" />',
+  )
+  html = html.replace(/<link rel="canonical"[^>]*>/, '')
+  html = html.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, '')
+  return html
+}
+
+for (const adminRoute of adminShellRoutes) {
+  const dir = path.join(distDir, adminRoute.path)
+  await mkdir(dir, { recursive: true })
+  await writeFile(path.join(dir, 'index.html'), renderAdminShell(rawTemplate, adminRoute))
+}
+
 // 1. Prerender inner routes and legacy aliases from the clean template
 for (const route of [...routes, ...aliasRoutes]) {
   const dir = path.join(distDir, route.path)
