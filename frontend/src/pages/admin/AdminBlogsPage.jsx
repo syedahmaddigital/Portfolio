@@ -6,7 +6,15 @@ import {
   updateAdminBlog,
   uploadAdminImage,
 } from '../../api.js'
-import { BLOG_CATEGORIES, adminInputCls, readFileAsDataUrl } from './adminUtils.js'
+import {
+  BLOG_CATEGORIES,
+  WORD_LIMITS,
+  adminInputCls,
+  countWords,
+  limitWords,
+  readFileAsDataUrl,
+  wordCountTone,
+} from './adminUtils.js'
 
 const EMPTY_FORM = {
   title: '',
@@ -253,28 +261,42 @@ export default function AdminBlogsPage() {
           </div>
 
           <div>
-            <label htmlFor="blog-excerpt" className="mb-1 block text-[13px] font-medium text-foreground">
-              Short Excerpt
-            </label>
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <label htmlFor="blog-excerpt" className="text-[13px] font-medium text-foreground">
+                Short Excerpt
+              </label>
+              <span className={`text-[11.5px] tabular-nums ${wordCountTone(countWords(form.excerpt), WORD_LIMITS.blogExcerpt)}`}>
+                {countWords(form.excerpt)} / {WORD_LIMITS.blogExcerpt} words
+              </span>
+            </div>
             <textarea
               id="blog-excerpt"
               rows={2}
               value={form.excerpt}
-              onChange={(e) => setForm((f) => ({ ...f, excerpt: e.target.value }))}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, excerpt: limitWords(e.target.value, WORD_LIMITS.blogExcerpt) }))
+              }
               placeholder="Brief summary for search results and blog cards..."
               className="w-full rounded-[10px] border border-line-strong bg-canvas px-3.5 py-2.5 text-[14.5px] text-foreground outline-none focus:border-brand"
             />
           </div>
 
           <div>
-            <label htmlFor="blog-content" className="mb-1 block text-[13px] font-medium text-foreground">
-              Article Content
-            </label>
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <label htmlFor="blog-content" className="text-[13px] font-medium text-foreground">
+                Article Content
+              </label>
+              <span className={`text-[11.5px] tabular-nums ${wordCountTone(countWords(form.content), WORD_LIMITS.blogContent)}`}>
+                {countWords(form.content)} / {WORD_LIMITS.blogContent} words
+              </span>
+            </div>
             <textarea
               id="blog-content"
               rows={6}
               value={form.content}
-              onChange={(e) => setForm((f) => ({ ...f, content: e.target.value }))}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, content: limitWords(e.target.value, WORD_LIMITS.blogContent) }))
+              }
               placeholder="Write your article body here..."
               className="w-full rounded-[10px] border border-line-strong bg-canvas px-3.5 py-2.5 text-[14.5px] leading-relaxed text-foreground outline-none focus:border-brand"
             />

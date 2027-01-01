@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useOutletContext, useSearchParams } from 'react-router-dom'
 import {
@@ -12,10 +12,15 @@ import {
 import {
   TEAM_DEPARTMENTS,
   TEAM_MEMBER_TYPES,
+  WORD_LIMITS,
   adminInputCls,
+  countWords,
+  limitWords,
   prepareImageForUpload,
+  wordCountTone,
 } from './adminUtils.js'
 import { ConfirmDialog } from './projects/ProjectModals.jsx'
+import { useModalLock } from './useModalLock.js'
 
 const EMPTY_FORM = {
   fullName: '',
@@ -115,14 +120,7 @@ function TeamMemberModal({
 }) {
   const [skillInput, setSkillInput] = useState('')
 
-  useEffect(() => {
-    if (!open) return undefined
-    const onKey = (e) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+  useModalLock(open, onClose)
 
   if (!open || typeof document === 'undefined') return null
 
@@ -166,7 +164,7 @@ function TeamMemberModal({
         onClick={(e) => e.stopPropagation()}
         className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-[16px] border border-line bg-canvas text-foreground shadow-[0_28px_72px_rgba(0,0,0,0.5)]"
       >
-        <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
+        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
           <div>
             <h2 id="team-modal-title" className="font-display text-[18px] font-bold">
               {editing ? 'Edit Team Member' : 'Add Team Member'}
@@ -186,7 +184,7 @@ function TeamMemberModal({
         </div>
 
         <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col">
-          <div className="flex-1 space-y-5 overflow-y-auto p-5 sm:p-6">
+          <div data-lenis-prevent className="admin-scroll flex-1 space-y-5 overflow-y-auto overscroll-contain p-5 sm:p-6">
             {/* Profile Picture Uploader (Mobile Camera & Gallery Ready) */}
             <div className="flex flex-col items-center gap-4 rounded-[12px] border border-line bg-surface/60 p-4 sm:flex-row">
               <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-[14px] border border-line bg-navy">
@@ -332,14 +330,21 @@ function TeamMemberModal({
 
             {/* Biography */}
             <div>
-              <label htmlFor="tm-bio" className="mb-1 block text-[13px] font-medium text-foreground">
-                Biography
-              </label>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label htmlFor="tm-bio" className="text-[13px] font-medium text-foreground">
+                  Biography
+                </label>
+                <span className={`text-[11.5px] tabular-nums ${wordCountTone(countWords(form.bio), WORD_LIMITS.teamBio)}`}>
+                  {countWords(form.bio)} / {WORD_LIMITS.teamBio} words
+                </span>
+              </div>
               <textarea
                 id="tm-bio"
                 rows={3}
                 value={form.bio}
-                onChange={(e) => setForm((f) => ({ ...f, bio: e.target.value }))}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, bio: limitWords(e.target.value, WORD_LIMITS.teamBio) }))
+                }
                 placeholder="Short professional biography and role focus..."
                 className="w-full rounded-[10px] border border-line-strong bg-canvas px-3.5 py-2.5 text-[14.5px] text-foreground outline-none focus:border-brand"
               />
@@ -486,7 +491,7 @@ function TeamMemberModal({
             </div>
           </div>
 
-          <div className="flex flex-wrap justify-end gap-2.5 border-t border-line bg-surface/50 px-5 py-3.5 sm:px-6">
+          <div className="flex shrink-0 flex-wrap justify-end gap-2.5 border-t border-line bg-surface/50 px-5 py-3.5 sm:px-6">
             <button
               type="button"
               onClick={onClose}

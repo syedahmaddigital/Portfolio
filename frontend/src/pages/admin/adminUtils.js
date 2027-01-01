@@ -133,6 +133,58 @@ export function statusLabel(status) {
   }
 }
 
+/* Calibrated from existing website content so new cards always match editorial layout proportions */
+export const WORD_LIMITS = {
+  projectShort: 20,      // Existing: 13–14 words
+  projectFull: 60,       // Existing: 21–27 words
+  projectChallenge: 45,  // Existing: 22–30 words
+  projectSolution: 45,   // Existing: 26–30 words
+  projectResult: 30,     // Existing: 10–15 words
+  serviceDesc: 18,       // Existing: 7–13 words
+  categorySummary: 25,   // Existing: 13–17 words
+  serviceH1: 14,         // Existing: 7–10 words
+  serviceHero: 35,       // Existing: 21–29 words
+  serviceOverview: 65,   // Existing: 39–49 words
+  teamBio: 40,           // Existing: 26 words
+  blogExcerpt: 30,       // Existing: 19–22 words
+  blogContent: 1200,
+  crmReminder: 20,
+  crmNote: 100,
+}
+
+export function countWords(text) {
+  const cleaned = String(text || '').trim()
+  if (!cleaned) return 0
+  return cleaned.split(/\s+/).length
+}
+
+export function limitWords(value, maxWords) {
+  const str = String(value ?? '')
+  if (!maxWords || maxWords <= 0) return str
+  const matches = str.match(/\S+/g)
+  if (!matches || matches.length <= maxWords) return str
+
+  // Preserve original whitespace up to the end of the maxWords-th word
+  let seen = 0
+  let cutIndex = str.length
+  const tokenRe = /\S+/g
+  let m
+  while ((m = tokenRe.exec(str)) !== null) {
+    seen += 1
+    if (seen === maxWords) {
+      cutIndex = m.index + m[0].length
+      break
+    }
+  }
+  return str.slice(0, cutIndex)
+}
+
+export function wordCountTone(count, maxWords) {
+  if (count >= maxWords) return 'text-rose-400 font-semibold'
+  if (count >= Math.floor(maxWords * 0.85)) return 'text-amber-400'
+  return 'text-secondary'
+}
+
 export function readFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()

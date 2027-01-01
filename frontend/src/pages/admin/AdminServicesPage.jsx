@@ -2,9 +2,17 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useOutletContext } from 'react-router-dom'
 import { adminServicesApi } from '../../services/adminServicesApi.js'
-import { SERVICE_ICON_OPTIONS, adminInputCls } from './adminUtils.js'
+import {
+  SERVICE_ICON_OPTIONS,
+  WORD_LIMITS,
+  adminInputCls,
+  countWords,
+  limitWords,
+  wordCountTone,
+} from './adminUtils.js'
 import { ConfirmDialog } from './projects/ProjectModals.jsx'
 import { ServiceIcon } from './services/ServiceIcons.jsx'
+import { useModalLock } from './useModalLock.js'
 
 const PAGE_SIZE = 20
 
@@ -107,14 +115,7 @@ function ServiceFormModal({
 }) {
   const [tab, setTab] = useState('basics')
 
-  useEffect(() => {
-    if (!open) return undefined
-    const onKey = (e) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+  useModalLock(open, onClose)
 
   if (!open || typeof document === 'undefined') return null
 
@@ -136,12 +137,12 @@ function ServiceFormModal({
         onClick={(e) => e.stopPropagation()}
         className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-[16px] border border-line bg-canvas text-foreground shadow-[0_28px_72px_rgba(0,0,0,0.5)]"
       >
-        <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
-          <div>
-            <h2 id="service-modal-title" className="font-display text-[18px] font-bold">
+        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
+          <div className="min-w-0">
+            <h2 id="service-modal-title" className="font-display text-[18px] font-bold leading-snug">
               {editing ? 'Edit Service' : 'Add New Service'}
             </h2>
-            <p className="text-[12.5px] text-secondary">
+            <p className="mt-0.5 text-[12.5px] text-secondary">
               Configure description, icon, detail page content, and SEO metadata.
             </p>
           </div>
@@ -156,7 +157,7 @@ function ServiceFormModal({
         </div>
 
         {/* Modal Tabs */}
-        <div role="tablist" className="flex gap-1 overflow-x-auto border-b border-line bg-surface/60 px-5 py-2">
+        <div role="tablist" className="admin-scroll flex shrink-0 gap-1.5 overflow-x-auto border-b border-line bg-surface/60 px-5 py-2.5 sm:px-6">
           {[
             { id: 'basics', label: '01 Basics & Icon' },
             { id: 'detail', label: '02 Detail Page' },
@@ -168,7 +169,7 @@ function ServiceFormModal({
               role="tab"
               aria-selected={tab === t.id}
               onClick={() => setTab(t.id)}
-              className={`shrink-0 rounded-[8px] px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${
+              className={`inline-flex shrink-0 items-center rounded-[8px] px-3 py-2 text-[12.5px] font-semibold leading-none transition-colors ${
                 tab === t.id
                   ? 'bg-brand text-navy'
                   : 'text-secondary hover:bg-canvas hover:text-foreground'
@@ -180,7 +181,7 @@ function ServiceFormModal({
         </div>
 
         <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col">
-          <div className="flex-1 space-y-4 overflow-y-auto p-5 sm:p-6">
+          <div data-lenis-prevent className="admin-scroll flex-1 space-y-4 overflow-y-auto overscroll-contain p-5 sm:p-6">
             {tab === 'basics' && (
               <>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -219,15 +220,22 @@ function ServiceFormModal({
                 </div>
 
                 <div>
-                  <label htmlFor="svc-desc" className="mb-1 block text-[13px] font-medium text-foreground">
-                    Description *
-                  </label>
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <label htmlFor="svc-desc" className="text-[13px] font-medium text-foreground">
+                      Description *
+                    </label>
+                    <span className={`text-[11.5px] tabular-nums ${wordCountTone(countWords(form.description), WORD_LIMITS.serviceDesc)}`}>
+                      {countWords(form.description)} / {WORD_LIMITS.serviceDesc} words
+                    </span>
+                  </div>
                   <textarea
                     id="svc-desc"
                     rows={2}
                     required
                     value={form.description}
-                    onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, description: limitWords(e.target.value, WORD_LIMITS.serviceDesc) }))
+                    }
                     placeholder="Clear business-friendly summary shown in the Services directory..."
                     className="w-full rounded-[10px] border border-line-strong bg-canvas px-3.5 py-2.5 text-[14.5px] text-foreground outline-none focus:border-brand"
                   />
@@ -332,42 +340,63 @@ function ServiceFormModal({
                 </label>
 
                 <div>
-                  <label htmlFor="svc-h1" className="mb-1 block text-[13px] font-medium text-foreground">
-                    Detail Page Headline (H1)
-                  </label>
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <label htmlFor="svc-h1" className="text-[13px] font-medium text-foreground">
+                      Detail Page Headline (H1)
+                    </label>
+                    <span className={`text-[11.5px] tabular-nums ${wordCountTone(countWords(form.h1), WORD_LIMITS.serviceH1)}`}>
+                      {countWords(form.h1)} / {WORD_LIMITS.serviceH1} words
+                    </span>
+                  </div>
                   <input
                     id="svc-h1"
                     type="text"
                     value={form.h1}
-                    onChange={(e) => setForm((f) => ({ ...f, h1: e.target.value }))}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, h1: limitWords(e.target.value, WORD_LIMITS.serviceH1) }))
+                    }
                     placeholder={`e.g. ${form.title || 'Service'} built for measurable business growth.`}
                     className={adminInputCls}
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="svc-hero-desc" className="mb-1 block text-[13px] font-medium text-foreground">
-                    Hero Introduction
-                  </label>
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <label htmlFor="svc-hero-desc" className="text-[13px] font-medium text-foreground">
+                      Hero Introduction
+                    </label>
+                    <span className={`text-[11.5px] tabular-nums ${wordCountTone(countWords(form.heroDescription), WORD_LIMITS.serviceHero)}`}>
+                      {countWords(form.heroDescription)} / {WORD_LIMITS.serviceHero} words
+                    </span>
+                  </div>
                   <textarea
                     id="svc-hero-desc"
                     rows={2}
                     value={form.heroDescription}
-                    onChange={(e) => setForm((f) => ({ ...f, heroDescription: e.target.value }))}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, heroDescription: limitWords(e.target.value, WORD_LIMITS.serviceHero) }))
+                    }
                     placeholder="Concise introduction displayed beneath the page headline..."
                     className="w-full rounded-[10px] border border-line-strong bg-canvas px-3.5 py-2.5 text-[14px] text-foreground outline-none focus:border-brand"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="svc-overview" className="mb-1 block text-[13px] font-medium text-foreground">
-                    Full Service Overview
-                  </label>
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <label htmlFor="svc-overview" className="text-[13px] font-medium text-foreground">
+                      Full Service Overview
+                    </label>
+                    <span className={`text-[11.5px] tabular-nums ${wordCountTone(countWords(form.overview), WORD_LIMITS.serviceOverview)}`}>
+                      {countWords(form.overview)} / {WORD_LIMITS.serviceOverview} words
+                    </span>
+                  </div>
                   <textarea
                     id="svc-overview"
                     rows={3}
                     value={form.overview}
-                    onChange={(e) => setForm((f) => ({ ...f, overview: e.target.value }))}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, overview: limitWords(e.target.value, WORD_LIMITS.serviceOverview) }))
+                    }
                     placeholder="Explain how this service works and why businesses choose Syed Ahmad Digital..."
                     className="w-full rounded-[10px] border border-line-strong bg-canvas px-3.5 py-2.5 text-[14px] text-foreground outline-none focus:border-brand"
                   />
@@ -462,7 +491,7 @@ function ServiceFormModal({
             )}
           </div>
 
-          <div className="flex flex-wrap justify-end gap-2.5 border-t border-line bg-surface/50 px-5 py-3.5 sm:px-6">
+          <div className="flex shrink-0 flex-wrap justify-end gap-2.5 border-t border-line bg-surface/50 px-5 py-3.5 sm:px-6">
             <button
               type="button"
               onClick={onClose}
@@ -486,14 +515,7 @@ function ServiceFormModal({
 }
 
 function CategoryFormModal({ open, editing, form, setForm, busy, onSubmit, onClose }) {
-  useEffect(() => {
-    if (!open) return undefined
-    const onKey = (e) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+  useModalLock(open, onClose)
 
   if (!open || typeof document === 'undefined') return null
 
@@ -555,14 +577,21 @@ function CategoryFormModal({ open, editing, form, setForm, busy, onSubmit, onClo
           </div>
 
           <div>
-            <label htmlFor="cat-summary" className="mb-1 block text-[13px] font-medium text-foreground">
-              Category Summary
-            </label>
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <label htmlFor="cat-summary" className="text-[13px] font-medium text-foreground">
+                Category Summary
+              </label>
+              <span className={`text-[11.5px] tabular-nums ${wordCountTone(countWords(form.summary), WORD_LIMITS.categorySummary)}`}>
+                {countWords(form.summary)} / {WORD_LIMITS.categorySummary} words
+              </span>
+            </div>
             <textarea
               id="cat-summary"
               rows={2}
               value={form.summary}
-              onChange={(e) => setForm((f) => ({ ...f, summary: e.target.value }))}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, summary: limitWords(e.target.value, WORD_LIMITS.categorySummary) }))
+              }
               placeholder="Short description shown at the top of this category..."
               className="w-full rounded-[10px] border border-line-strong bg-canvas px-3.5 py-2.5 text-[14px] text-foreground outline-none focus:border-brand"
             />

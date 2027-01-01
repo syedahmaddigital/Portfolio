@@ -7,10 +7,14 @@ import {
 } from '../../api.js'
 import { brand } from '../../data.js'
 import {
+  WORD_LIMITS,
   adminInputCls,
+  countWords,
   formatAdminDate,
+  limitWords,
   statusBadgeClass,
   statusLabel,
+  wordCountTone,
 } from './adminUtils.js'
 import { ConfirmDialog } from './projects/ProjectModals.jsx'
 
@@ -445,8 +449,8 @@ function InquiryDetailPanel({
             type="text"
             aria-label="Follow-up reminder note"
             value={followUpNoteInput}
-            onChange={(e) => setFollowUpNoteInput(e.target.value)}
-            placeholder="Reminder note (e.g. Send proposal)"
+            onChange={(e) => setFollowUpNoteInput(limitWords(e.target.value, WORD_LIMITS.crmReminder))}
+            placeholder={`Reminder note (max ${WORD_LIMITS.crmReminder} words)`}
             className={adminInputCls}
           />
         </div>
@@ -478,15 +482,20 @@ function InquiryDetailPanel({
 
       {/* Private Internal Notes */}
       <div className="space-y-3 rounded-[11px] border border-line bg-canvas/70 p-4">
-        <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-accent-text">
-          Private Notes ({notes.length})
-        </p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-accent-text">
+            Private Notes ({notes.length})
+          </p>
+          <span className={`text-[11.5px] tabular-nums ${wordCountTone(countWords(noteInput), WORD_LIMITS.crmNote)}`}>
+            {countWords(noteInput)} / {WORD_LIMITS.crmNote} words
+          </span>
+        </div>
 
         <form onSubmit={handleAddNote} className="flex flex-col gap-2 sm:flex-row">
           <input
             type="text"
             value={noteInput}
-            onChange={(e) => setNoteInput(e.target.value)}
+            onChange={(e) => setNoteInput(limitWords(e.target.value, WORD_LIMITS.crmNote))}
             placeholder="Add internal note (call summary, quoted price, next action)..."
             aria-label="Add private note"
             className={adminInputCls}

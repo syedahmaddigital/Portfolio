@@ -1,28 +1,22 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   PROJECT_CATEGORIES,
   PROJECT_TYPES,
+  WORD_LIMITS,
   adminInputCls,
+  countWords,
   formatAdminDate,
+  limitWords,
+  wordCountTone,
 } from '../adminUtils.js'
+import { useModalLock } from '../useModalLock.js'
 
 function slugify(value) {
   return String(value || '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
-}
-
-function useEscapeToClose(open, onClose) {
-  useEffect(() => {
-    if (!open) return undefined
-    const onKey = (e) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
 }
 
 export function ConfirmDialog({
@@ -35,7 +29,7 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }) {
-  useEscapeToClose(open, onCancel)
+  useModalLock(open, onCancel)
   if (!open || typeof document === 'undefined') return null
 
   return createPortal(
@@ -83,7 +77,7 @@ export function ConfirmDialog({
 }
 
 export function ProjectPreviewModal({ project, onClose, onEdit }) {
-  useEscapeToClose(Boolean(project), onClose)
+  useModalLock(Boolean(project), onClose)
   if (!project || typeof document === 'undefined') return null
 
   const desktopSrc = project.desktopImage || project.coverImage || ''
@@ -106,7 +100,8 @@ export function ProjectPreviewModal({ project, onClose, onEdit }) {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-[16px] border border-line bg-canvas text-foreground shadow-[0_28px_72px_rgba(0,0,0,0.5)]"
+        data-lenis-prevent
+        className="admin-scroll max-h-[92vh] w-full max-w-3xl overflow-y-auto overscroll-contain rounded-[16px] border border-line bg-canvas text-foreground shadow-[0_28px_72px_rgba(0,0,0,0.5)]"
       >
         <div className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-line bg-canvas/95 px-5 py-4 backdrop-blur sm:px-6">
           <div className="min-w-0">
@@ -397,7 +392,7 @@ export function ProjectFormModal({
   const [activeTab, setActiveTab] = useState('core')
   const [techInput, setTechInput] = useState('')
 
-  useEscapeToClose(open, onClose)
+  useModalLock(open, onClose)
 
   if (!open || typeof document === 'undefined') return null
 
@@ -474,7 +469,7 @@ export function ProjectFormModal({
         className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-[16px] border border-line bg-canvas text-foreground shadow-[0_28px_72px_rgba(0,0,0,0.5)]"
       >
         {/* Modal Header */}
-        <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
+        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
           <div>
             <h2 id="project-form-title" className="font-display text-[18px] font-bold">
               {editing ? 'Edit Project' : 'Add New Project'}
@@ -497,7 +492,7 @@ export function ProjectFormModal({
         <div
           role="tablist"
           aria-label="Project form sections"
-          className="flex gap-1 overflow-x-auto border-b border-line bg-surface/60 px-4 py-2 sm:px-6"
+          className="admin-scroll flex shrink-0 gap-1.5 overflow-x-auto border-b border-line bg-surface/60 px-4 py-2.5 sm:px-6"
         >
           {FORM_TABS.map((tab, idx) => {
             const active = activeTab === tab.id
@@ -523,7 +518,7 @@ export function ProjectFormModal({
 
         {/* Form Body */}
         <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col">
-          <div className="flex-1 space-y-4 overflow-y-auto p-5 sm:p-6">
+          <div data-lenis-prevent className="admin-scroll flex-1 space-y-4 overflow-y-auto overscroll-contain p-5 sm:p-6">
             {/* TAB 1: CORE DETAILS */}
             {activeTab === 'core' && (
               <div className="space-y-4">
@@ -966,28 +961,42 @@ export function ProjectFormModal({
             {activeTab === 'story' && (
               <div className="space-y-4">
                 <div>
-                  <label htmlFor="pf-short" className="mb-1 block text-[13px] font-medium text-foreground">
-                    Short Description
-                  </label>
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <label htmlFor="pf-short" className="text-[13px] font-medium text-foreground">
+                      Short Description
+                    </label>
+                    <span className={`text-[11.5px] tabular-nums ${wordCountTone(countWords(form.shortDescription), WORD_LIMITS.projectShort)}`}>
+                      {countWords(form.shortDescription)} / {WORD_LIMITS.projectShort} words
+                    </span>
+                  </div>
                   <textarea
                     id="pf-short"
                     rows={2}
                     value={form.shortDescription}
-                    onChange={(e) => setForm((f) => ({ ...f, shortDescription: e.target.value }))}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, shortDescription: limitWords(e.target.value, WORD_LIMITS.projectShort) }))
+                    }
                     placeholder="Concise 1–2 line summary shown on portfolio cards..."
                     className="w-full rounded-[10px] border border-line-strong bg-canvas px-3.5 py-2.5 text-[14.5px] text-foreground outline-none focus:border-brand"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="pf-full" className="mb-1 block text-[13px] font-medium text-foreground">
-                    Full Description
-                  </label>
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <label htmlFor="pf-full" className="text-[13px] font-medium text-foreground">
+                      Full Description
+                    </label>
+                    <span className={`text-[11.5px] tabular-nums ${wordCountTone(countWords(form.fullDescription), WORD_LIMITS.projectFull)}`}>
+                      {countWords(form.fullDescription)} / {WORD_LIMITS.projectFull} words
+                    </span>
+                  </div>
                   <textarea
                     id="pf-full"
                     rows={3}
                     value={form.fullDescription}
-                    onChange={(e) => setForm((f) => ({ ...f, fullDescription: e.target.value }))}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, fullDescription: limitWords(e.target.value, WORD_LIMITS.projectFull) }))
+                    }
                     placeholder="Complete overview of the project scope, audience, and architecture..."
                     className="w-full rounded-[10px] border border-line-strong bg-canvas px-3.5 py-2.5 text-[14.5px] text-foreground outline-none focus:border-brand"
                   />
@@ -995,28 +1004,42 @@ export function ProjectFormModal({
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
-                    <label htmlFor="pf-challenge" className="mb-1 block text-[13px] font-medium text-foreground">
-                      Client Challenge
-                    </label>
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <label htmlFor="pf-challenge" className="text-[13px] font-medium text-foreground">
+                        Client Challenge
+                      </label>
+                      <span className={`text-[11.5px] tabular-nums ${wordCountTone(countWords(form.challenge), WORD_LIMITS.projectChallenge)}`}>
+                        {countWords(form.challenge)} / {WORD_LIMITS.projectChallenge} words
+                      </span>
+                    </div>
                     <textarea
                       id="pf-challenge"
                       rows={3}
                       value={form.challenge}
-                      onChange={(e) => setForm((f) => ({ ...f, challenge: e.target.value }))}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, challenge: limitWords(e.target.value, WORD_LIMITS.projectChallenge) }))
+                      }
                       placeholder="What business or technical problem did the client face?"
                       className="w-full rounded-[10px] border border-line-strong bg-canvas px-3.5 py-2.5 text-[14px] text-foreground outline-none focus:border-brand"
                     />
                   </div>
 
                   <div>
-                    <label htmlFor="pf-solution" className="mb-1 block text-[13px] font-medium text-foreground">
-                      Solution
-                    </label>
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <label htmlFor="pf-solution" className="text-[13px] font-medium text-foreground">
+                        Solution
+                      </label>
+                      <span className={`text-[11.5px] tabular-nums ${wordCountTone(countWords(form.solution), WORD_LIMITS.projectSolution)}`}>
+                        {countWords(form.solution)} / {WORD_LIMITS.projectSolution} words
+                      </span>
+                    </div>
                     <textarea
                       id="pf-solution"
                       rows={3}
                       value={form.solution}
-                      onChange={(e) => setForm((f) => ({ ...f, solution: e.target.value }))}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, solution: limitWords(e.target.value, WORD_LIMITS.projectSolution) }))
+                      }
                       placeholder="How did Syed Ahmad Digital design and build the solution?"
                       className="w-full rounded-[10px] border border-line-strong bg-canvas px-3.5 py-2.5 text-[14px] text-foreground outline-none focus:border-brand"
                     />
@@ -1025,14 +1048,21 @@ export function ProjectFormModal({
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
-                    <label htmlFor="pf-results" className="mb-1 block text-[13px] font-medium text-foreground">
-                      Project Results
-                    </label>
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <label htmlFor="pf-results" className="text-[13px] font-medium text-foreground">
+                        Project Results
+                      </label>
+                      <span className={`text-[11.5px] tabular-nums ${wordCountTone(countWords(form.result), WORD_LIMITS.projectResult)}`}>
+                        {countWords(form.result)} / {WORD_LIMITS.projectResult} words
+                      </span>
+                    </div>
                     <textarea
                       id="pf-results"
                       rows={3}
                       value={form.result}
-                      onChange={(e) => setForm((f) => ({ ...f, result: e.target.value }))}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, result: limitWords(e.target.value, WORD_LIMITS.projectResult) }))
+                      }
                       placeholder="Verified outcomes, launch milestone, or operational improvement..."
                       className="w-full rounded-[10px] border border-line-strong bg-canvas px-3.5 py-2.5 text-[14px] text-foreground outline-none focus:border-brand"
                     />
@@ -1170,7 +1200,7 @@ export function ProjectFormModal({
           </div>
 
           {/* Sticky Footer Navigation + Submit */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-line bg-surface/50 px-5 py-3.5 sm:px-6">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-t border-line bg-surface/50 px-5 py-3.5 sm:px-6">
             <div className="flex items-center gap-2">
               {tabIndex > 0 && (
                 <button

@@ -326,7 +326,7 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
           }`}
         >
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="flex h-[68px] shrink-0 items-center justify-between border-b border-line px-5">
+            <div className="flex h-[62px] shrink-0 items-center justify-between border-b border-line px-5">
               <Link to="/admin" className="inline-flex items-center gap-2.5">
                 <img src={brand.logo} alt="" aria-hidden="true" width="32" height="32" className="h-8 w-8 shrink-0 object-contain" />
                 <span className="leading-tight">
@@ -349,8 +349,8 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
               </button>
             </div>
 
-            <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto p-3.5" aria-label="Dashboard sections">
-              <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-secondary">
+            <nav data-lenis-prevent className="admin-scroll min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain px-3 py-3" aria-label="Dashboard sections">
+              <p className="px-3 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-secondary">
                 Workspace
               </p>
               {navItems.map((item) => (
@@ -363,7 +363,7 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
                     setBanner({ type: '', text: '' })
                   }}
                   className={({ isActive }) =>
-                    `flex min-h-[42px] w-full items-center justify-between rounded-[10px] px-3 py-2 text-[14px] font-medium transition-colors ${
+                    `flex min-h-[38px] w-full items-center justify-between rounded-[9px] px-3 py-1.5 text-[13.5px] font-medium transition-colors ${
                       isActive
                         ? 'bg-brand font-semibold text-navy'
                         : 'text-secondary hover:bg-surface hover:text-foreground'
@@ -392,8 +392,8 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
             </nav>
           </div>
 
-          <div className="shrink-0 space-y-2 border-t border-line p-3.5">
-            <div className="flex items-center justify-between gap-2 rounded-[10px] border border-line bg-surface/60 px-3 py-2 text-[12.5px]">
+          <div className="shrink-0 space-y-1.5 border-t border-line p-3">
+            <div className="flex items-center justify-between gap-2 rounded-[9px] border border-line bg-surface/60 px-3 py-1.5 text-[12px]">
               <span className="flex items-center gap-2 text-secondary">
                 <span
                   className={`h-2 w-2 rounded-full ${
