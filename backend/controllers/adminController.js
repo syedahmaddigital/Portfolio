@@ -5,6 +5,7 @@ import ActivityLog from '../models/ActivityLog.js'
 import BlogPost from '../models/BlogPost.js'
 import Message from '../models/Message.js'
 import Project from '../models/Project.js'
+import ServiceItem from '../models/ServiceItem.js'
 import TeamMember from '../models/TeamMember.js'
 import { recordActivity } from '../utils/activity.js'
 
@@ -31,7 +32,29 @@ function normalizeArrayInput(value) {
   return []
 }
 
+const CRM_STATUSES = [
+  'new',
+  'contacted',
+  'proposal_sent',
+  'negotiation',
+  'won',
+  'lost',
+  'spam',
+  'archived',
+]
+
+function normalizeInquiryStatus(raw, isSpam = false) {
+  if (isSpam) return 'spam'
+  const val = String(raw || 'new').trim().toLowerCase()
+  if (val === 'replied') return 'contacted'
+  if (val === 'converted') return 'won'
+  if (CRM_STATUSES.includes(val)) return val
+  return 'new'
+}
+
 function serializeMessage(m) {
+  const isSpam = Boolean(m.isSpam || m.status === 'spam')
+  const status = normalizeInquiryStatus(m.status, isSpam)
   return {
     id: String(m._id),
     name: m.name,
@@ -43,8 +66,23 @@ function serializeMessage(m) {
     project: m.project || '',
     budget: m.budget || '',
     message: m.message,
-    status: m.status || 'new',
+    status,
+    privateNotes: m.privateNotes || '',
+    notesHistory: Array.isArray(m.notesHistory)
+      ? m.notesHistory.map((n) => ({
+          id: String(n._id),
+          text: n.text,
+          author: n.author || 'Admin',
+          createdAt: n.createdAt,
+        }))
+      : [],
+    followUpAt: m.followUpAt || null,
+    followUpNote: m.followUpNote || '',
+    isSpam,
+    spamReason: m.spamReason || '',
+    lastContactedAt: m.lastContactedAt || null,
     createdAt: m.createdAt,
+    updatedAt: m.updatedAt || m.createdAt,
   }
 }
 
@@ -150,7 +188,7 @@ async function buildMonthlyInquiries(monthsBack = 6) {
   const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (monthsBack - 1), 1))
 
   const rows = await Message.aggregate([
-    { $match: { createdAt: { $gte: start } } },
+    { $match: { createdAt: { $gte: start }, isSpam: { $ne: true }, status: { $ne: 'spam' } } },
     {
       $group: {
         _id: {
@@ -197,26 +235,33 @@ export async function getAdminOverview(_req, res, next) {
       messagesCount,
       newMessagesCount,
       convertedClientsCount,
+      spamCount,
       projects,
       projectsCount,
       featuredCount,
       teamMembers,
       teamCount,
+      liveServicesCount,
       blogs,
       blogsCount,
       publishedBlogsCount,
       recentActivities,
       monthlyInquiries,
     ] = await Promise.all([
-      Message.find().sort({ createdAt: -1 }).limit(50).lean(),
-      Message.countDocuments(),
-      Message.countDocuments({ $or: [{ status: 'new' }, { status: { $exists: false } }] }),
-      Message.countDocuments({ status: 'converted' }),
+      Message.find().sort({ createdAt: -1 }).limit(200).lean(),
+      Message.countDocuments({ isSpam: { $ne: true }, status: { $ne: 'spam' } }),
+      Message.countDocuments({
+        isSpam: { $ne: true },
+        $or: [{ status: 'new' }, { status: { $exists: false } }],
+      }),
+      Message.countDocuments({ status: { $in: ['won', 'converted'] } }),
+      Message.countDocuments({ $or: [{ isSpam: true }, { status: 'spam' }] }),
       Project.find().sort({ order: 1, createdAt: -1 }).lean(),
       Project.countDocuments(),
       Project.countDocuments({ featured: true }),
       TeamMember.find().sort({ order: 1, createdAt: 1 }).lean(),
       TeamMember.countDocuments(),
+      ServiceItem.countDocuments({ published: { $ne: false } }),
       BlogPost.find().sort({ updatedAt: -1 }).lean(),
       BlogPost.countDocuments(),
       BlogPost.countDocuments({ status: 'published' }),
@@ -235,10 +280,11 @@ export async function getAdminOverview(_req, res, next) {
         messagesCount,
         newMessagesCount,
         convertedClientsCount,
+        spamCount,
         projectsCount,
         featuredCount,
         teamCount,
-        servicesCount: PUBLISHED_SERVICES_COUNT,
+        servicesCount: liveServicesCount || PUBLISHED_SERVICES_COUNT,
         blogsCount,
         publishedBlogsCount,
       },
@@ -263,31 +309,131 @@ export async function updateAdminMessageStatus(req, res, next) {
     }
 
     const { id } = req.params
-    const status = String(req.body?.status || '').trim().toLowerCase()
     if (!mongoose.isValidObjectId(id)) {
       return res.status(400).json({ ok: false, error: 'Invalid inquiry ID.' })
     }
-    if (!['new', 'replied', 'converted', 'archived'].includes(status)) {
-      return res.status(400).json({ ok: false, error: 'Invalid status value.' })
+
+    const body = req.body ?? {}
+    const setUpdate = {}
+    const pushUpdate = {}
+    const pullUpdate = {}
+    let activityAction = ''
+
+    if (body.status !== undefined) {
+      const raw = String(body.status || '').trim().toLowerCase()
+      const normalized = raw === 'replied' ? 'contacted' : raw === 'converted' ? 'won' : raw
+      if (!CRM_STATUSES.includes(normalized)) {
+        return res.status(400).json({ ok: false, error: 'Invalid pipeline status value.' })
+      }
+      setUpdate.status = normalized
+      setUpdate.isSpam = normalized === 'spam'
+      if (normalized !== 'spam') setUpdate.spamReason = ''
+      if (['contacted', 'proposal_sent', 'negotiation', 'won'].includes(normalized)) {
+        setUpdate.lastContactedAt = new Date()
+      }
+      activityAction =
+        normalized === 'won'
+          ? 'Client marked as Won (Converted)'
+          : normalized === 'spam'
+            ? 'Inquiry flagged as Spam'
+            : `Inquiry moved to ${normalized.replace('_', ' ')}`
     }
 
-    const updated = await Message.findByIdAndUpdate(
-      id,
-      { $set: { status } },
-      { returnDocument: 'after' },
-    ).lean()
+    if (body.isSpam !== undefined && body.status === undefined) {
+      const spamFlag = Boolean(body.isSpam)
+      setUpdate.isSpam = spamFlag
+      setUpdate.status = spamFlag ? 'spam' : 'new'
+      setUpdate.spamReason = spamFlag ? String(body.spamReason || 'Marked manually as spam') : ''
+      activityAction = spamFlag ? 'Inquiry marked as Spam' : 'Inquiry restored from Spam'
+    }
+
+    if (body.privateNotes !== undefined) {
+      setUpdate.privateNotes = String(body.privateNotes).trim().slice(0, 4000)
+      if (!activityAction) activityAction = 'Private inquiry notes updated'
+    }
+
+    if (body.addNote !== undefined && String(body.addNote).trim()) {
+      pushUpdate.notesHistory = {
+        text: String(body.addNote).trim().slice(0, 1500),
+        author: req.admin?.name || 'Admin',
+        createdAt: new Date(),
+      }
+      if (!activityAction) activityAction = 'Added private note to inquiry'
+    }
+
+    if (body.deleteNoteId !== undefined && mongoose.isValidObjectId(body.deleteNoteId)) {
+      pullUpdate.notesHistory = { _id: body.deleteNoteId }
+    }
+
+    if (body.followUpAt !== undefined) {
+      if (!body.followUpAt) {
+        setUpdate.followUpAt = null
+        setUpdate.followUpNote = ''
+        if (!activityAction) activityAction = 'Follow-up reminder cleared'
+      } else {
+        const parsed = new Date(body.followUpAt)
+        if (Number.isNaN(parsed.getTime())) {
+          return res.status(400).json({ ok: false, error: 'Invalid follow-up reminder date.' })
+        }
+        setUpdate.followUpAt = parsed
+        if (!activityAction) activityAction = 'Follow-up reminder scheduled'
+      }
+    }
+
+    if (body.followUpNote !== undefined) {
+      setUpdate.followUpNote = String(body.followUpNote).trim().slice(0, 300)
+    }
+
+    const updateDoc = {}
+    if (Object.keys(setUpdate).length) updateDoc.$set = setUpdate
+    if (Object.keys(pushUpdate).length) updateDoc.$push = pushUpdate
+    if (Object.keys(pullUpdate).length) updateDoc.$pull = pullUpdate
+
+    if (!Object.keys(updateDoc).length) {
+      return res.status(400).json({ ok: false, error: 'No valid update fields supplied.' })
+    }
+
+    const updated = await Message.findByIdAndUpdate(id, updateDoc, {
+      returnDocument: 'after',
+    }).lean()
+
     if (!updated) {
       return res.status(404).json({ ok: false, error: 'Inquiry not found.' })
     }
 
+    if (activityAction) {
+      await recordActivity({
+        action: activityAction,
+        detail: `${updated.name} (${updated.email})`,
+        category: 'inquiry',
+        actor: req.admin?.name || 'Admin',
+      })
+    }
+
+    return res.json({ ok: true, message: serializeMessage(updated) })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+export async function clearSpamMessages(req, res, next) {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
+    }
+
+    const result = await Message.deleteMany({
+      $or: [{ isSpam: true }, { status: 'spam' }],
+    })
+
     await recordActivity({
-      action: status === 'converted' ? 'Client marked as converted' : `Inquiry marked as ${status}`,
-      detail: `${updated.name} (${updated.email})`,
+      action: 'Cleared spam inquiries',
+      detail: `${result.deletedCount || 0} spam message(s) removed`,
       category: 'inquiry',
       actor: req.admin?.name || 'Admin',
     })
 
-    return res.json({ ok: true, message: serializeMessage(updated) })
+    return res.json({ ok: true, deletedCount: result.deletedCount || 0 })
   } catch (err) {
     return next(err)
   }

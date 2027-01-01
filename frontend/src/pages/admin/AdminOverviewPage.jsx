@@ -1,5 +1,5 @@
 import { Link, useOutletContext } from 'react-router-dom'
-import { activityDotClass, formatAdminDate, statusBadgeClass } from './adminUtils.js'
+import { activityDotClass, formatAdminDate, statusBadgeClass, statusLabel } from './adminUtils.js'
 
 function MonthlyInquiriesGraph({ data = [] }) {
   const series = data.length
@@ -212,7 +212,7 @@ export default function AdminOverviewPage() {
         </Link>
 
         <Link
-          to="/services"
+          to="/admin/services"
           className="block rounded-[14px] border border-line bg-surface p-4 text-left transition-colors hover:border-brand/60 sm:p-5"
         >
           <p className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-secondary">
@@ -240,7 +240,7 @@ export default function AdminOverviewPage() {
         </Link>
 
         <Link
-          to="/admin/inquiries?status=converted"
+          to="/admin/inquiries?status=won"
           className="block rounded-[14px] border border-line bg-surface p-4 text-left transition-colors hover:border-brand/60 sm:p-5"
         >
           <p className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-emerald-400 [html[data-theme='light']_&]:text-emerald-700">
@@ -312,7 +312,7 @@ export default function AdminOverviewPage() {
                         item.status,
                       )}`}
                     >
-                      {item.status}
+                      {statusLabel(item.status)}
                     </span>
                     <Link
                       to={`/admin/inquiries?id=${encodeURIComponent(item.id)}`}

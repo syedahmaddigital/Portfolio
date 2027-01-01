@@ -1,5 +1,14 @@
 import mongoose from 'mongoose'
 
+const noteSchema = new mongoose.Schema(
+  {
+    text: { type: String, required: true, trim: true, maxlength: 1500 },
+    author: { type: String, trim: true, default: 'Admin' },
+    createdAt: { type: Date, default: Date.now },
+  },
+  { _id: true },
+)
+
 const messageSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true, maxlength: 80 },
@@ -16,9 +25,27 @@ const messageSchema = new mongoose.Schema(
     message: { type: String, required: true, trim: true, maxlength: 2000 },
     status: {
       type: String,
-      enum: ['new', 'replied', 'converted', 'archived'],
+      enum: [
+        'new',
+        'contacted',
+        'proposal_sent',
+        'negotiation',
+        'won',
+        'lost',
+        'spam',
+        'replied',
+        'converted',
+        'archived',
+      ],
       default: 'new',
     },
+    privateNotes: { type: String, trim: true, maxlength: 4000, default: '' },
+    notesHistory: [noteSchema],
+    followUpAt: { type: Date, default: null },
+    followUpNote: { type: String, trim: true, maxlength: 300, default: '' },
+    isSpam: { type: Boolean, default: false },
+    spamReason: { type: String, trim: true, maxlength: 200, default: '' },
+    lastContactedAt: { type: Date, default: null },
     ip: String,
   },
   { timestamps: true },

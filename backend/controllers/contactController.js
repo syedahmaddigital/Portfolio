@@ -10,6 +10,21 @@ const FALLBACK_FILE = process.env.VERCEL
   ? '/tmp/messages.jsonl'
   : join(dirname(fileURLToPath(import.meta.url)), '..', 'data', 'messages.jsonl')
 
+const SPAM_KEYWORDS_RE =
+  /\b(crypto\s*signal|forex\s*bot|casino\s*bonus|buy\s*backlinks|adult\s*dating|viagra|cialis|porn|escort\s*service|whatsapp\s*blast\s*software)\b/i
+
+function detectPotentialSpam(doc) {
+  const combined = `${doc.name} ${doc.email} ${doc.message}`
+  const linkMatches = combined.match(/https?:\/\/|www\./gi) || []
+  if (linkMatches.length >= 3) {
+    return { isSpam: true, reason: 'Multiple promotional URLs detected' }
+  }
+  if (SPAM_KEYWORDS_RE.test(combined)) {
+    return { isSpam: true, reason: 'Flagged spam keywords detected' }
+  }
+  return { isSpam: false, reason: '' }
+}
+
 function buildInquiryPayload(body, ip) {
   const {
     name = '',
@@ -64,22 +79,30 @@ export async function createContactInquiry(req, res, next) {
       })
     }
 
+    const spamCheck = detectPotentialSpam(doc)
+    const record = {
+      ...doc,
+      status: spamCheck.isSpam ? 'spam' : 'new',
+      isSpam: spamCheck.isSpam,
+      spamReason: spamCheck.reason,
+    }
+
     if (isDbConnected()) {
-      await Message.create(doc)
+      await Message.create(record)
       await recordActivity({
-        action: 'New client inquiry received',
+        action: spamCheck.isSpam ? 'Potential spam inquiry filtered' : 'New client inquiry received',
         detail: `${doc.name}${doc.service ? ` · ${doc.service}` : ''}`,
         category: 'inquiry',
         actor: doc.name,
       })
-      return res.status(201).json({ ok: true, stored: 'mongodb' })
+      return res.status(201).json({ ok: true, stored: 'database' })
     }
 
-    // Fallback when MongoDB is offline: persist inquiry to backend/data/messages.jsonl
+    // Fallback when database is offline
     await mkdir(dirname(FALLBACK_FILE), { recursive: true })
     await appendFile(
       FALLBACK_FILE,
-      JSON.stringify({ ...doc, at: new Date().toISOString() }) + '\n',
+      JSON.stringify({ ...record, at: new Date().toISOString() }) + '\n',
     )
     return res.status(201).json({ ok: true, stored: 'file' })
   } catch (err) {

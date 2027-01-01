@@ -1,10 +1,11 @@
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { fetchProjects, fetchTeamMembers } from './api.js'
+import { fetchProjects, fetchPublicServices, fetchTeamMembers } from './api.js'
 import BackToTop from './components/BackToTop.jsx'
 import Footer from './components/Footer.jsx'
 import Navbar from './components/Navbar.jsx'
 import { projects as fallbackProjects } from './data.js'
+import { serviceCategories as fallbackServiceCategories } from './data/servicesCatalog.js'
 import { publishedTeamMembers as fallbackTeam } from './data/team.js'
 import { initScroll, pauseScroll, resumeScroll } from './lib/scroll.js'
 import HomePage from './pages/HomePage.jsx'
@@ -54,6 +55,7 @@ const AdminLayout = lazy(() => import('./pages/admin/AdminLayout.jsx'))
 const AdminOverviewPage = lazy(() => import('./pages/admin/AdminOverviewPage.jsx'))
 const AdminInquiriesPage = lazy(() => import('./pages/admin/AdminInquiriesPage.jsx'))
 const AdminProjectsPage = lazy(() => import('./pages/admin/AdminProjectsPage.jsx'))
+const AdminServicesPage = lazy(() => import('./pages/admin/AdminServicesPage.jsx'))
 const AdminTeamPage = lazy(() => import('./pages/admin/AdminTeamPage.jsx'))
 const AdminBlogsPage = lazy(() => import('./pages/admin/AdminBlogsPage.jsx'))
 const AdminMediaPage = lazy(() => import('./pages/admin/AdminMediaPage.jsx'))
@@ -77,6 +79,7 @@ function RouteFallback() {
 
 export default function App() {
   const [projects, setProjects] = useState(fallbackProjects)
+  const [serviceCategoriesLive, setServiceCategoriesLive] = useState(fallbackServiceCategories)
   const [teamMembers, setTeamMembers] = useState(fallbackTeam)
   const [menu, setMenu] = useState(false)
   const [scrolled, setScrolled] = useState(false)
@@ -124,24 +127,36 @@ export default function App() {
       })
     }
 
+    const syncLiveServices = () => {
+      fetchPublicServices(fallbackServiceCategories).then((cats) => {
+        if (!alive || !Array.isArray(cats) || !cats.length) return
+        setServiceCategoriesLive(cats)
+      })
+    }
+
     syncLiveProjects()
     syncLiveTeam()
+    syncLiveServices()
 
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
         syncLiveProjects()
         syncLiveTeam()
+        syncLiveServices()
       }
     }
     const onStorage = (e) => {
       if (e.key === 'sa-projects-sync') syncLiveProjects()
       if (e.key === 'sa-team-sync') syncLiveTeam()
+      if (e.key === 'sa-services-sync') syncLiveServices()
     }
 
     window.addEventListener('focus', syncLiveProjects)
     window.addEventListener('focus', syncLiveTeam)
+    window.addEventListener('focus', syncLiveServices)
     window.addEventListener('sa-projects-sync', syncLiveProjects)
     window.addEventListener('sa-team-sync', syncLiveTeam)
+    window.addEventListener('sa-services-sync', syncLiveServices)
     window.addEventListener('storage', onStorage)
     document.addEventListener('visibilitychange', onVisibility)
 
@@ -149,8 +164,10 @@ export default function App() {
       alive = false
       window.removeEventListener('focus', syncLiveProjects)
       window.removeEventListener('focus', syncLiveTeam)
+      window.removeEventListener('focus', syncLiveServices)
       window.removeEventListener('sa-projects-sync', syncLiveProjects)
       window.removeEventListener('sa-team-sync', syncLiveTeam)
+      window.removeEventListener('sa-services-sync', syncLiveServices)
       window.removeEventListener('storage', onStorage)
       document.removeEventListener('visibilitychange', onVisibility)
     }
@@ -212,9 +229,22 @@ export default function App() {
             />
             <Route
               path="/services"
-              element={<ServicesPage onRequestQuote={handleRequestQuote} />}
+              element={
+                <ServicesPage
+                  categories={serviceCategoriesLive}
+                  onRequestQuote={handleRequestQuote}
+                />
+              }
             />
-            <Route path="/services/:slug" element={<ServiceDetailPage projects={projects} />} />
+            <Route
+              path="/services/:slug"
+              element={
+                <ServiceDetailPage
+                  projects={projects}
+                  categories={serviceCategoriesLive}
+                />
+              }
+            />
             <Route
               path="/work"
               element={<WorkPage projects={projects} onRequestQuote={handleRequestQuote} />}
@@ -244,6 +274,7 @@ export default function App() {
               <Route index element={<AdminOverviewPage />} />
               <Route path="inquiries" element={<AdminInquiriesPage />} />
               <Route path="projects" element={<AdminProjectsPage />} />
+              <Route path="services" element={<AdminServicesPage />} />
               <Route path="team" element={<AdminTeamPage />} />
               <Route path="blogs" element={<AdminBlogsPage />} />
               <Route path="media" element={<AdminMediaPage />} />

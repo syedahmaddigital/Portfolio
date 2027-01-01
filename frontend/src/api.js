@@ -137,6 +137,40 @@ export async function fetchTeamMembers(fallback = []) {
   }
 }
 
+export async function fetchPublicServices(fallback = []) {
+  try {
+    const res = await fetch(`${API}/api/services`, {
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+    })
+    if (!res.ok) return fallback
+    const contentType = res.headers.get('content-type') || ''
+    if (!contentType.includes('application/json')) return fallback
+    const data = await res.json()
+    if (!Array.isArray(data?.categories) || data.categories.length === 0) return fallback
+    return data.categories
+  } catch {
+    return fallback
+  }
+}
+
+export async function fetchPublicServiceBySlug(slug) {
+  if (!slug) return null
+  try {
+    const res = await fetch(`${API}/api/services/${encodeURIComponent(slug)}`, {
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+    })
+    if (!res.ok) return null
+    const contentType = res.headers.get('content-type') || ''
+    if (!contentType.includes('application/json')) return null
+    const data = await res.json()
+    return data?.service || null
+  } catch {
+    return null
+  }
+}
+
 /* Production contact submission: supports live Express/Mongo API or external Formspree endpoint. */
 export async function sendMessage(payload) {
   const endpoint = FORMSPREE_URL || `${API}/api/contact`
@@ -202,12 +236,24 @@ export async function fetchAdminOverview(token) {
 }
 
 export async function updateAdminInquiryStatus(token, id, status) {
+  return patchAdminInquiry(token, id, { status })
+}
+
+export async function patchAdminInquiry(token, id, payload) {
   const res = await fetch(`${API}/api/admin/messages/${encodeURIComponent(id)}`, {
     method: 'PATCH',
     headers: authHeaders(token, true),
-    body: JSON.stringify({ status }),
+    body: JSON.stringify(payload),
   })
-  return parseJsonResponse(res, 'Could not update inquiry status.')
+  return parseJsonResponse(res, 'Could not update inquiry.')
+}
+
+export async function clearAdminSpamInquiries(token) {
+  const res = await fetch(`${API}/api/admin/messages/spam/clear`, {
+    method: 'DELETE',
+    headers: authHeaders(token),
+  })
+  return parseJsonResponse(res, 'Could not clear spam inquiries.')
 }
 
 export async function deleteAdminInquiry(token, id) {

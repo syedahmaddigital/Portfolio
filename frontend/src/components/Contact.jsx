@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import Breadcrumbs from './ui/Breadcrumbs.jsx'
 import { brand } from '../data.js'
-import { MEETING_BOOKING_URL, hasRemoteContactApi, sendMessage } from '../api.js'
+import { MEETING_BOOKING_URL, sendMessage } from '../api.js'
 
 const SERVICES_REQUIRED = [
   'Website & Software Development',
@@ -305,30 +305,8 @@ export default function Contact({
 
     const links = buildDirectLinks({ ...form, service, ...contextMeta })
 
-    // If no remote contact API is configured, never silently discard: keep brief & present direct send actions
-    if (!hasRemoteContactApi) {
-      lastSubmittedHashRef.current = payloadHash
-      setStatus({
-        s: 'ready',
-        msg: 'Your project brief is formatted and ready. Choose WhatsApp or Email below to send it directly to Syed Ahmad Digital.',
-        links,
-      })
-      return
-    }
-
     submittingRef.current = true
     setStatus({ s: 'busy', msg: '', links: null })
-
-    const metaParts = [
-      `Service: ${service}`,
-      contextMeta.industry ? `Industry: ${contextMeta.industry}` : null,
-      contextMeta.project ? `Project Ref: ${contextMeta.project}` : null,
-      form.phone.trim() ? `Phone: ${form.phone.trim()}` : null,
-      form.company.trim() ? `Company: ${form.company.trim()}` : null,
-      form.budget.trim() ? `Budget: ${form.budget.trim()}` : null,
-    ].filter(Boolean)
-
-    const composedMessage = `[${metaParts.join(' | ')}]\n${form.message.trim()}`.slice(0, 2000)
 
     try {
       await sendMessage({
@@ -342,7 +320,7 @@ export default function Contact({
         industry: contextMeta.industry,
         businessType: contextMeta.industry,
         project: contextMeta.project,
-        message: composedMessage,
+        message: form.message.trim(),
         website: form.website,
       })
       lastSubmittedHashRef.current = payloadHash

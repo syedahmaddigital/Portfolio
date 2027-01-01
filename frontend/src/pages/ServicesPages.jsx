@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
+import { fetchPublicServiceBySlug } from '../api.js'
 import Contact from '../components/Contact.jsx'
 import { ServiceVisual } from '../components/ServiceCards.jsx'
 import CtaSection from '../components/ui/CtaSection.jsx'
@@ -12,7 +13,7 @@ import {
   projects as fallbackProjects,
 } from '../data.js'
 import { findServiceDetail, serviceDetailBySlug } from '../data/serviceDetails.js'
-import { serviceCategories } from '../data/servicesCatalog.js'
+import { serviceCategories as fallbackServiceCategories } from '../data/servicesCatalog.js'
 import { NotFoundPage } from './LegalAndNotFoundPages.jsx'
 
 const INITIAL_VISIBLE_PER_CATEGORY = 5
@@ -69,7 +70,8 @@ function ChevronIcon({ open = false, className = 'h-4 w-4' }) {
   )
 }
 
-export function ServicesPage() {
+export function ServicesPage({ categories = fallbackServiceCategories }) {
+  const serviceCategories = Array.isArray(categories) && categories.length ? categories : fallbackServiceCategories
   const [searchParams, setSearchParams] = useSearchParams()
   const activeCategory = searchParams.get('category') || 'all'
   const [query, setQuery] = useState('')
@@ -85,18 +87,19 @@ export function ServicesPage() {
     return serviceCategories
       .filter((cat) => activeCategory === 'all' || cat.id === activeCategory)
       .map((cat) => {
+        const pubList = cat.publishedServices || cat.services || []
         const matching = normalizedQuery
-          ? cat.publishedServices.filter(
+          ? pubList.filter(
             (svc) =>
               svc.title.toLowerCase().includes(normalizedQuery) ||
               svc.description.toLowerCase().includes(normalizedQuery) ||
               cat.title.toLowerCase().includes(normalizedQuery),
           )
-          : cat.publishedServices
-        return { ...cat, matching }
+          : pubList
+        return { ...cat, publishedServices: pubList, matching }
       })
       .filter((cat) => cat.matching.length > 0)
-  }, [activeCategory, normalizedQuery])
+  }, [serviceCategories, activeCategory, normalizedQuery])
 
   const totalMatchingServices = useMemo(
     () => filteredCategories.reduce((sum, cat) => sum + cat.matching.length, 0),
@@ -461,18 +464,86 @@ export function ServicesPage() {
   )
 }
 
-export function ServiceDetailPage({ projects = fallbackProjects }) {
+export function ServiceDetailPage({ projects = fallbackProjects, categories = fallbackServiceCategories }) {
   const { slug } = useParams()
-  const match = findServiceDetail(slug)
+  const [liveFetched, setLiveFetched] = useState({ slug: '', service: null })
 
-  if (!match) return <NotFoundPage />
+  const match = findServiceDetail(slug)
+  const liveFromList = useMemo(() => {
+    const allLive = (categories || []).flatMap((c) => c.publishedServices || c.services || [])
+    return allLive.find((s) => s.slug === slug || s.detailSlug === slug) || null
+  }, [categories, slug])
+
+  useEffect(() => {
+    if (match || liveFromList || !slug) return undefined
+    let alive = true
+    fetchPublicServiceBySlug(slug).then((svc) => {
+      if (!alive) return
+      setLiveFetched({ slug, service: svc })
+    })
+    return () => {
+      alive = false
+    }
+  }, [match, liveFromList, slug])
 
   // Redirect alias URLs cleanly to the single canonical URL to prevent duplicate pages
-  if (match.isAlias) {
+  if (match?.isAlias) {
     return <Navigate to={`/services/${match.page.slug}`} replace />
   }
 
-  const page = match.page
+  const dynamicSvc = liveFromList || (liveFetched.slug === slug ? liveFetched.service : null)
+
+  if (!match && !dynamicSvc && liveFetched.slug !== slug) {
+    return (
+      <div role="status" aria-label="Loading service" className="min-h-[65vh] bg-canvas px-5 pt-[124px] pb-20 sm:px-6 lg:px-8">
+        <div className="mx-auto w-full max-w-7xl space-y-4">
+          <div className="h-4 w-32 rounded bg-surface" />
+          <div className="h-11 w-2/3 max-w-xl rounded bg-surface" />
+        </div>
+      </div>
+    )
+  }
+
+  if (!match && (!dynamicSvc || !dynamicSvc.hasDetailPage)) return <NotFoundPage />
+
+  const page = match
+    ? {
+        ...match.page,
+        seoTitle: dynamicSvc?.seoTitle || match.page.seoTitle,
+        seoDescription: dynamicSvc?.seoDescription || match.page.seoDescription,
+        h1: dynamicSvc?.h1 || match.page.h1,
+        heroDescription: dynamicSvc?.heroDescription || match.page.heroDescription,
+        overview: dynamicSvc?.overview || match.page.overview,
+      }
+    : {
+        slug: dynamicSvc.detailSlug || dynamicSvc.slug,
+        categoryId: dynamicSvc.categoryId,
+        categoryTitle: dynamicSvc.categoryTitle || 'Services',
+        serviceType: dynamicSvc.title,
+        contactService: dynamicSvc.contactService || 'Website & Software Development',
+        seoTitle: dynamicSvc.seoTitle || dynamicSvc.title,
+        seoDescription: dynamicSvc.seoDescription || dynamicSvc.description,
+        eyebrow: dynamicSvc.categoryTitle || 'Service',
+        h1: dynamicSvc.h1 || dynamicSvc.title,
+        heroDescription: dynamicSvc.heroDescription || dynamicSvc.description,
+        overview: dynamicSvc.overview || dynamicSvc.description,
+        previewImage: null,
+        previewType: 'image',
+        problemsSolved: dynamicSvc.problemsSolved || [],
+        whatsIncluded: dynamicSvc.whatsIncluded?.length ? dynamicSvc.whatsIncluded : dynamicSvc.deliverables || [],
+        featuresAndDeliverables: dynamicSvc.deliverables || [],
+        process: [
+          { step: '01', title: 'Discovery & Scope', detail: 'We clarify goals, workflows and priorities before starting work.' },
+          { step: '02', title: 'Design & Architecture', detail: 'We map the interface, architecture and key deliverables clearly.' },
+          { step: '03', title: 'Implementation & QA', detail: 'We build, integrate and test thoroughly across desktop and mobile.' },
+          { step: '04', title: 'Launch & Support', detail: 'Smooth handover with ongoing support whenever you need it.' },
+        ],
+        tools: dynamicSvc.tools || [],
+        relatedProjectSlugs: [],
+        faqs: dynamicSvc.faqs || [],
+        relatedServiceSlugs: [],
+        consultationNote: `Interested in ${dynamicSvc.title}. Please share recommended scope and next steps.`,
+      }
   const canonicalUrl = `${brand.website}/services/${page.slug}`
 
   // Structured data: accurate Service + BreadcrumbList JSON-LD

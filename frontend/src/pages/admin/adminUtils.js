@@ -25,6 +25,21 @@ export const TEAM_DEPARTMENTS = [
   'Operations',
 ]
 
+export const SERVICE_ICON_OPTIONS = [
+  { id: 'globe', label: 'Web' },
+  { id: 'code', label: 'Code' },
+  { id: 'layers', label: 'Systems' },
+  { id: 'shopping', label: 'Store' },
+  { id: 'sparkles', label: 'AI' },
+  { id: 'cpu', label: 'Automation' },
+  { id: 'palette', label: 'Design' },
+  { id: 'search', label: 'SEO' },
+  { id: 'megaphone', label: 'Marketing' },
+  { id: 'wrench', label: 'Support' },
+  { id: 'database', label: 'Data' },
+  { id: 'rocket', label: 'Growth' },
+]
+
 export const BLOG_CATEGORIES = [
   'Web Development',
   'AI & Automation',
@@ -73,14 +88,48 @@ export function activityDotClass(category) {
 
 export function statusBadgeClass(status) {
   switch (status) {
+    case 'won':
     case 'converted':
       return 'border-emerald-400/40 bg-emerald-500/12 text-emerald-300 [html[data-theme="light"]_&]:text-emerald-800'
+    case 'contacted':
     case 'replied':
-      return 'border-sky-400/35 bg-sky-500/10 text-sky-300 [html[data-theme="light"]_&]:text-sky-800'
+      return 'border-sky-400/40 bg-sky-500/12 text-sky-300 [html[data-theme="light"]_&]:text-sky-800'
+    case 'proposal_sent':
+      return 'border-indigo-400/40 bg-indigo-500/12 text-indigo-300 [html[data-theme="light"]_&]:text-indigo-800'
+    case 'negotiation':
+      return 'border-orange-400/40 bg-orange-500/12 text-orange-300 [html[data-theme="light"]_&]:text-orange-800'
+    case 'lost':
+    case 'spam':
+      return 'border-rose-400/40 bg-rose-500/12 text-rose-300 [html[data-theme="light"]_&]:text-rose-800'
     case 'archived':
       return 'border-line bg-canvas text-secondary'
     default:
-      return 'border-brand/40 bg-brand/10 text-accent-text'
+      return 'border-amber-400/45 bg-amber-500/12 text-amber-300 [html[data-theme="light"]_&]:text-amber-800'
+  }
+}
+
+export function statusLabel(status) {
+  switch (status) {
+    case 'new':
+      return 'New'
+    case 'contacted':
+    case 'replied':
+      return 'Contacted'
+    case 'proposal_sent':
+      return 'Proposal Sent'
+    case 'negotiation':
+      return 'Negotiation'
+    case 'won':
+    case 'converted':
+      return 'Won'
+    case 'lost':
+      return 'Lost'
+    case 'spam':
+      return 'Spam'
+    case 'archived':
+      return 'Archived'
+    default:
+      return 'New'
   }
 }
 

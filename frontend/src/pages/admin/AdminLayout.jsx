@@ -29,6 +29,13 @@ function NavIcon({ id, className = 'h-[18px] w-[18px]' }) {
           <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
         </svg>
       )
+    case 'services':
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="m12 3 9 4.5-9 4.5-9-4.5L12 3Z" />
+          <path d="m3 12 9 4.5 9-4.5M3 16.5 12 21l9-4.5" />
+        </svg>
+      )
     case 'team':
       return (
         <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -69,6 +76,7 @@ const ROUTE_TITLES = {
   '/admin': 'Overview',
   '/admin/inquiries': 'Inquiries',
   '/admin/projects': 'Projects',
+  '/admin/services': 'Services',
   '/admin/team': 'Team Members',
   '/admin/blogs': 'Blogs',
   '/admin/media': 'Media Library',
@@ -202,6 +210,7 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
     { id: 'overview', to: '/admin', label: 'Overview', end: true },
     { id: 'inquiries', to: '/admin/inquiries', label: 'Inquiries', badge: stats.newMessagesCount || 0 },
     { id: 'projects', to: '/admin/projects', label: 'Projects', badge: stats.projectsCount || 0 },
+    { id: 'services', to: '/admin/services', label: 'Services', badge: stats.servicesCount || 87 },
     { id: 'team', to: '/admin/team', label: 'Team Members', badge: stats.teamCount || 0 },
     { id: 'blogs', to: '/admin/blogs', label: 'Blogs', badge: stats.publishedBlogsCount || 0 },
     { id: 'media', to: '/admin/media', label: 'Media Library' },

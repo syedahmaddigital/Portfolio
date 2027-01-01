@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import {
+  clearSpamMessages,
   createAdminBlog,
   createAdminTeamMember,
   deleteAdminBlog,
@@ -21,6 +22,17 @@ import {
   reorderAdminProjects,
   updateAdminProject,
 } from '../controllers/adminProjectController.js'
+import {
+  createAdminService,
+  createAdminServiceCategory,
+  deleteAdminService,
+  deleteAdminServiceCategory,
+  listAdminServices,
+  reorderAdminServiceCategories,
+  reorderAdminServices,
+  updateAdminService,
+  updateAdminServiceCategory,
+} from '../controllers/adminServiceController.js'
 import { requireAdminAuth } from '../middleware/authMiddleware.js'
 
 const router = Router()
@@ -29,7 +41,8 @@ router.use(requireAdminAuth)
 
 router.get('/overview', getAdminOverview)
 
-// Inquiries
+// Inquiries (CRM)
+router.delete('/messages/spam/clear', clearSpamMessages)
 router.patch('/messages/:id', updateAdminMessageStatus)
 router.delete('/messages/:id', deleteAdminMessage)
 
@@ -49,6 +62,20 @@ router.post('/team/reorder', reorderAdminTeamMembers)
 router.put('/team/:id', updateAdminTeamMember)
 router.patch('/team/:id', updateAdminTeamMember)
 router.delete('/team/:id', deleteAdminTeamMember)
+
+// Services & Categories Management
+router.get('/services', listAdminServices)
+router.post('/services', createAdminService)
+router.post('/services/reorder', reorderAdminServices)
+router.put('/services/:id', updateAdminService)
+router.patch('/services/:id', updateAdminService)
+router.delete('/services/:id', deleteAdminService)
+
+router.post('/service-categories', createAdminServiceCategory)
+router.post('/service-categories/reorder', reorderAdminServiceCategories)
+router.put('/service-categories/:id', updateAdminServiceCategory)
+router.patch('/service-categories/:id', updateAdminServiceCategory)
+router.delete('/service-categories/:id', deleteAdminServiceCategory)
 
 // Blogs
 router.post('/blogs', createAdminBlog)
