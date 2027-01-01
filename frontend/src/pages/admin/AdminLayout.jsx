@@ -318,15 +318,15 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
           />
         )}
 
-        {/* SIDEBAR WITH REAL REACT ROUTER NAVLINKS */}
+        {/* SIDEBAR WITH REAL REACT ROUTER NAVLINKS (FIXED ON DESKTOP, DRAWER ON MOBILE) */}
         <aside
           aria-label="Admin sidebar navigation"
-          className={`fixed inset-y-0 left-0 z-50 flex w-[260px] flex-col justify-between border-r border-line bg-[#080F1C] text-[#FFFFFF] transition-transform duration-200 ease-out lg:static lg:translate-x-0 [html[data-theme='light']_&]:bg-white [html[data-theme='light']_&]:text-ink ${
+          className={`fixed inset-y-0 left-0 z-50 flex h-dvh w-[260px] shrink-0 flex-col justify-between border-r border-line bg-[#080F1C] text-[#FFFFFF] transition-transform duration-200 ease-out lg:translate-x-0 [html[data-theme='light']_&]:bg-white [html[data-theme='light']_&]:text-ink ${
             sidebarOpen ? 'translate-x-0' : '-translate-x-full'
           }`}
         >
-          <div>
-            <div className="flex h-[68px] items-center justify-between border-b border-line px-5">
+          <div className="flex min-h-0 flex-1 flex-col">
+            <div className="flex h-[68px] shrink-0 items-center justify-between border-b border-line px-5">
               <Link to="/admin" className="inline-flex items-center gap-2.5">
                 <img src={brand.logo} alt="" aria-hidden="true" width="32" height="32" className="h-8 w-8 shrink-0 object-contain" />
                 <span className="leading-tight">
@@ -349,7 +349,7 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
               </button>
             </div>
 
-            <nav className="space-y-1 p-3.5" aria-label="Dashboard sections">
+            <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto p-3.5" aria-label="Dashboard sections">
               <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-secondary">
                 Workspace
               </p>
@@ -392,7 +392,7 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
             </nav>
           </div>
 
-          <div className="space-y-2 border-t border-line p-3.5">
+          <div className="shrink-0 space-y-2 border-t border-line p-3.5">
             <div className="flex items-center justify-between gap-2 rounded-[10px] border border-line bg-surface/60 px-3 py-2 text-[12.5px]">
               <span className="flex items-center gap-2 text-secondary">
                 <span
@@ -434,7 +434,7 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
         </aside>
 
         {/* MAIN CONTENT SHELL + NESTED ROUTE OUTLET */}
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 flex-col lg:pl-[260px]">
           <header className="sticky top-0 z-30 flex h-[68px] items-center justify-between gap-4 border-b border-line bg-canvas/95 px-4 backdrop-blur-md sm:px-6 lg:px-8">
             <div className="flex min-w-0 items-center gap-3">
               <button
