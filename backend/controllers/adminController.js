@@ -75,20 +75,44 @@ function serializeProject(p) {
   }
 }
 
-function serializeTeamMember(t) {
+function normalizeMemberType(value, isFounder) {
+  const raw = String(value || '').trim().toLowerCase()
+  if (raw === 'founder') return 'Founder'
+  if (raw === 'co-founder' || raw === 'cofounder' || raw === 'co founder') return 'Co-Founder'
+  if (raw === 'specialist') return 'Specialist'
+  if (raw === 'intern' || raw === 'internship') return 'Intern'
+  if (raw === 'employee') return 'Employee'
+  return isFounder ? 'Founder' : 'Employee'
+}
+
+export function serializeTeamMember(t) {
+  const memberType = normalizeMemberType(t.memberType, t.isFounder)
+  const skills =
+    Array.isArray(t.skills) && t.skills.length
+      ? t.skills
+      : Array.isArray(t.expertise)
+        ? t.expertise
+        : []
+
   return {
     id: String(t._id),
     fullName: t.fullName,
     designation: t.designation,
+    department: t.department || (memberType === 'Founder' ? 'Leadership' : ''),
     bio: t.bio || '',
-    expertise: Array.isArray(t.expertise) ? t.expertise : [],
+    skills,
+    expertise: skills,
+    experience: t.experience || '',
     photo: t.photo || '',
     linkedin: t.linkedin || '',
     github: t.github || '',
-    isFounder: Boolean(t.isFounder),
+    portfolioUrl: t.portfolioUrl || '',
+    memberType,
+    isFounder: memberType === 'Founder' || Boolean(t.isFounder),
     published: t.published !== false,
     order: typeof t.order === 'number' ? t.order : 0,
     createdAt: t.createdAt,
+    updatedAt: t.updatedAt || t.createdAt,
   }
 }
 
@@ -469,17 +493,24 @@ export async function createAdminTeamMember(req, res, next) {
     }
 
     const count = await TeamMember.countDocuments()
+    const memberType = normalizeMemberType(body.memberType, body.isFounder)
+    const skills = normalizeArrayInput(body.skills ?? body.expertise)
     const created = await TeamMember.create({
       fullName,
       designation,
+      department: String(body.department || '').trim(),
       bio: String(body.bio || '').trim(),
-      expertise: normalizeArrayInput(body.expertise),
+      skills,
+      expertise: skills,
+      experience: String(body.experience || '').trim(),
       photo: String(body.photo || '').trim(),
       linkedin: String(body.linkedin || '').trim(),
       github: String(body.github || '').trim(),
-      isFounder: Boolean(body.isFounder),
+      portfolioUrl: String(body.portfolioUrl || '').trim(),
+      memberType,
+      isFounder: memberType === 'Founder',
       published: body.published !== false,
-      order: count,
+      order: Number.isFinite(Number(body.order)) && body.order !== '' ? Number(body.order) : count,
     })
 
     await recordActivity({
@@ -510,12 +541,27 @@ export async function updateAdminTeamMember(req, res, next) {
     const update = {}
     if (body.fullName !== undefined) update.fullName = String(body.fullName).trim()
     if (body.designation !== undefined) update.designation = String(body.designation).trim()
+    if (body.department !== undefined) update.department = String(body.department).trim()
     if (body.bio !== undefined) update.bio = String(body.bio).trim()
-    if (body.expertise !== undefined) update.expertise = normalizeArrayInput(body.expertise)
+    if (body.skills !== undefined || body.expertise !== undefined) {
+      const skills = normalizeArrayInput(body.skills ?? body.expertise)
+      update.skills = skills
+      update.expertise = skills
+    }
+    if (body.experience !== undefined) update.experience = String(body.experience).trim()
     if (body.photo !== undefined) update.photo = String(body.photo).trim()
     if (body.linkedin !== undefined) update.linkedin = String(body.linkedin).trim()
     if (body.github !== undefined) update.github = String(body.github).trim()
+    if (body.portfolioUrl !== undefined) update.portfolioUrl = String(body.portfolioUrl).trim()
+    if (body.memberType !== undefined || body.isFounder !== undefined) {
+      const memberType = normalizeMemberType(body.memberType, body.isFounder)
+      update.memberType = memberType
+      update.isFounder = memberType === 'Founder'
+    }
     if (body.published !== undefined) update.published = Boolean(body.published)
+    if (body.order !== undefined && Number.isFinite(Number(body.order))) {
+      update.order = Number(body.order)
+    }
 
     const updated = await TeamMember.findByIdAndUpdate(
       id,
@@ -563,6 +609,42 @@ export async function deleteAdminTeamMember(req, res, next) {
     })
 
     return res.json({ ok: true, deletedId: id })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+export async function reorderAdminTeamMembers(req, res, next) {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
+    }
+
+    const orderedIds = Array.isArray(req.body?.orderedIds)
+      ? req.body.orderedIds.filter((id) => mongoose.isValidObjectId(id))
+      : []
+
+    if (orderedIds.length === 0) {
+      return res.status(400).json({ ok: false, error: 'orderedIds array is required.' })
+    }
+
+    await TeamMember.bulkWrite(
+      orderedIds.map((id, idx) => ({
+        updateOne: {
+          filter: { _id: id },
+          update: { $set: { order: idx } },
+        },
+      })),
+    )
+
+    await recordActivity({
+      action: 'Team display order updated',
+      detail: `Reordered ${orderedIds.length} team member(s)`,
+      category: 'team',
+      actor: req.admin?.name || 'Admin',
+    })
+
+    return res.json({ ok: true, count: orderedIds.length })
   } catch (err) {
     return next(err)
   }
@@ -704,7 +786,7 @@ export async function uploadAdminMedia(req, res) {
 
     const uploaded = await uploadImageToCloudinary(file, { folder })
     await recordActivity({
-      action: 'Image uploaded to Cloudinary',
+      action: 'Media image uploaded',
       detail: uploaded.publicId,
       category: 'media',
       actor: req.admin?.name || 'Admin',

@@ -6,6 +6,7 @@ import {
   deleteAdminMessage,
   deleteAdminTeamMember,
   getAdminOverview,
+  reorderAdminTeamMembers,
   updateAdminBlog,
   updateAdminMessageStatus,
   updateAdminTeamMember,
@@ -44,7 +45,9 @@ router.delete('/projects/:id', deleteAdminProject)
 
 // Team Members
 router.post('/team', createAdminTeamMember)
+router.post('/team/reorder', reorderAdminTeamMembers)
 router.put('/team/:id', updateAdminTeamMember)
+router.patch('/team/:id', updateAdminTeamMember)
 router.delete('/team/:id', deleteAdminTeamMember)
 
 // Blogs

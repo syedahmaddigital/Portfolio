@@ -4,7 +4,12 @@ import SEO, { DEFAULT_HOME_DESCRIPTION } from '../components/ui/SEO.jsx'
 
 const HomeBelowFold = lazy(() => import('../components/HomeBelowFold.jsx'))
 
-export default function HomePage({ projects, onRequestQuote }) {
+export default function HomePage({ projects, teamMembers, onRequestQuote }) {
+  const founder =
+    (teamMembers || []).find((m) => m.memberType === 'Founder' || m.isFounder) ||
+    (teamMembers || [])[0] ||
+    null
+
   return (
     <>
       <SEO
@@ -14,7 +19,7 @@ export default function HomePage({ projects, onRequestQuote }) {
       <Hero projects={projects} />
       <Portfolio projects={projects} onRequestQuote={onRequestQuote} />
       <Suspense fallback={<div className="min-h-[600px]" aria-hidden="true" />}>
-        <HomeBelowFold onRequestQuote={onRequestQuote} />
+        <HomeBelowFold founder={founder} onRequestQuote={onRequestQuote} />
       </Suspense>
     </>
   )

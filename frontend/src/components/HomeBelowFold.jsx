@@ -7,13 +7,13 @@ import {
   Services,
 } from './Sections.jsx'
 
-export default function HomeBelowFold({ onRequestQuote }) {
+export default function HomeBelowFold({ founder, onRequestQuote }) {
   return (
     <>
       <Services onRequestQuote={onRequestQuote} />
       <Industries onRequestQuote={onRequestQuote} />
       <Process onRequestQuote={onRequestQuote} />
-      <About />
+      <About founder={founder} />
       <FAQ />
       <Contact embedded />
     </>

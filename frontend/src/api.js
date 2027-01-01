@@ -120,6 +120,23 @@ export async function fetchProjectBySlug(slug, fallback = []) {
   }
 }
 
+export async function fetchTeamMembers(fallback = []) {
+  try {
+    const res = await fetch(`${API}/api/team`, {
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+    })
+    if (!res.ok) return fallback
+    const contentType = res.headers.get('content-type') || ''
+    if (!contentType.includes('application/json')) return fallback
+    const data = await res.json()
+    if (!Array.isArray(data) || data.length === 0) return fallback
+    return data
+  } catch {
+    return fallback
+  }
+}
+
 /* Production contact submission: supports live Express/Mongo API or external Formspree endpoint. */
 export async function sendMessage(payload) {
   const endpoint = FORMSPREE_URL || `${API}/api/contact`
@@ -243,6 +260,24 @@ export async function updateAdminTeamMember(token, id, payload) {
     body: JSON.stringify(payload),
   })
   return parseJsonResponse(res, 'Could not update team member.')
+}
+
+export async function patchAdminTeamMember(token, id, payload) {
+  const res = await fetch(`${API}/api/admin/team/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: authHeaders(token, true),
+    body: JSON.stringify(payload),
+  })
+  return parseJsonResponse(res, 'Could not update team member.')
+}
+
+export async function reorderAdminTeamMembers(token, orderedIds) {
+  const res = await fetch(`${API}/api/admin/team/reorder`, {
+    method: 'POST',
+    headers: authHeaders(token, true),
+    body: JSON.stringify({ orderedIds }),
+  })
+  return parseJsonResponse(res, 'Could not save team display order.')
 }
 
 export async function deleteAdminTeamMember(token, id) {

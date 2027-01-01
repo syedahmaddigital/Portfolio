@@ -1,10 +1,11 @@
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { fetchProjects } from './api.js'
+import { fetchProjects, fetchTeamMembers } from './api.js'
 import BackToTop from './components/BackToTop.jsx'
 import Footer from './components/Footer.jsx'
 import Navbar from './components/Navbar.jsx'
 import { projects as fallbackProjects } from './data.js'
+import { publishedTeamMembers as fallbackTeam } from './data/team.js'
 import { initScroll, pauseScroll, resumeScroll } from './lib/scroll.js'
 import HomePage from './pages/HomePage.jsx'
 
@@ -76,6 +77,7 @@ function RouteFallback() {
 
 export default function App() {
   const [projects, setProjects] = useState(fallbackProjects)
+  const [teamMembers, setTeamMembers] = useState(fallbackTeam)
   const [menu, setMenu] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   const [inquiryPreset, setInquiryPreset] = useState(null)
@@ -103,7 +105,7 @@ export default function App() {
 
   const isAdminRoute = pathname.startsWith('/admin')
 
-  // Sync live published projects on load, navigation, tab focus, and admin updates
+  // Sync live published projects & team on load, navigation, tab focus, and admin updates
   useEffect(() => {
     if (isAdminRoute) return undefined
     let alive = true
@@ -115,24 +117,40 @@ export default function App() {
       })
     }
 
+    const syncLiveTeam = () => {
+      fetchTeamMembers(fallbackTeam).then((list) => {
+        if (!alive || !Array.isArray(list) || !list.length) return
+        setTeamMembers(list)
+      })
+    }
+
     syncLiveProjects()
+    syncLiveTeam()
 
     const onVisibility = () => {
-      if (document.visibilityState === 'visible') syncLiveProjects()
+      if (document.visibilityState === 'visible') {
+        syncLiveProjects()
+        syncLiveTeam()
+      }
     }
     const onStorage = (e) => {
       if (e.key === 'sa-projects-sync') syncLiveProjects()
+      if (e.key === 'sa-team-sync') syncLiveTeam()
     }
 
     window.addEventListener('focus', syncLiveProjects)
+    window.addEventListener('focus', syncLiveTeam)
     window.addEventListener('sa-projects-sync', syncLiveProjects)
+    window.addEventListener('sa-team-sync', syncLiveTeam)
     window.addEventListener('storage', onStorage)
     document.addEventListener('visibilitychange', onVisibility)
 
     return () => {
       alive = false
       window.removeEventListener('focus', syncLiveProjects)
+      window.removeEventListener('focus', syncLiveTeam)
       window.removeEventListener('sa-projects-sync', syncLiveProjects)
+      window.removeEventListener('sa-team-sync', syncLiveTeam)
       window.removeEventListener('storage', onStorage)
       document.removeEventListener('visibilitychange', onVisibility)
     }
@@ -184,7 +202,13 @@ export default function App() {
           <Routes>
             <Route
               path="/"
-              element={<HomePage projects={projects} onRequestQuote={handleRequestQuote} />}
+              element={
+                <HomePage
+                  projects={projects}
+                  teamMembers={teamMembers}
+                  onRequestQuote={handleRequestQuote}
+                />
+              }
             />
             <Route
               path="/services"
@@ -199,8 +223,11 @@ export default function App() {
             <Route path="/ai-automation" element={<AiAutomationPage />} />
             <Route path="/industries" element={<IndustriesPage />} />
             <Route path="/industries/:slug" element={<IndustryDetailPage projects={projects} />} />
-            <Route path="/about" element={<AboutPage onRequestQuote={handleRequestQuote} />} />
-            <Route path="/team" element={<TeamPage />} />
+            <Route
+              path="/about"
+              element={<AboutPage teamMembers={teamMembers} onRequestQuote={handleRequestQuote} />}
+            />
+            <Route path="/team" element={<TeamPage teamMembers={teamMembers} />} />
             <Route path="/contact" element={<ContactPage inquiryPreset={inquiryPreset} />} />
             <Route path="/blog" element={<BlogPage />} />
             <Route path="/blog/:slug" element={<BlogPostPage />} />

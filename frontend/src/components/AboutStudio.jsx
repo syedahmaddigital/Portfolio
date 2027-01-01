@@ -36,8 +36,12 @@ function DiagonalArrow({ className = 'h-3.5 w-3.5' }) {
   )
 }
 
-export default function AboutStudio() {
+export default function AboutStudio({ founder }) {
+  const founderPhoto = founder?.photo || brand.photo || '/founder.webp'
+  const founderName = founder?.fullName || 'Syed Ahmad Mohayyudin'
+  const founderRole = founder?.designation || 'Founder & Lead Developer'
   const linkedinHref =
+    founder?.linkedin ||
     brand.socials.find((s) => s.id === 'linkedin')?.href ||
     'https://www.linkedin.com/in/syed-ahmad-mohayyudin/'
 
@@ -48,8 +52,8 @@ export default function AboutStudio() {
         <figure className="mx-auto max-w-[230px] sm:max-w-[300px] lg:max-w-none">
           <div className="overflow-hidden rounded-[14px] bg-surface">
             <img
-              src={brand.photo || '/founder.webp'}
-              alt={`Syed Ahmad Mohayyudin, Founder & Lead Developer at ${brand.name}`}
+              src={founderPhoto}
+              alt={`${founderName}, ${founderRole} at ${brand.name}`}
               loading="lazy"
               decoding="async"
               width="720"
@@ -61,10 +65,10 @@ export default function AboutStudio() {
           <figcaption className="mt-3 flex items-baseline justify-between gap-2 border-t border-line pt-2.5 sm:mt-3.5 sm:pt-3">
             <div>
               <p className="font-display text-[15px] font-bold tracking-[-0.02em] text-foreground sm:text-[15.5px]">
-                Syed Ahmad Mohayyudin
+                {founderName}
               </p>
               <p className="mt-0.5 text-[12.5px] text-secondary sm:text-[13px]">
-                Founder &amp; Lead Developer
+                {founderRole}
               </p>
             </div>
             <span className="shrink-0 text-[11px] font-medium text-secondary sm:text-[11.5px]">

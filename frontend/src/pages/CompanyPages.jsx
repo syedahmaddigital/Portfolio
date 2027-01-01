@@ -103,11 +103,19 @@ function DiagonalArrow({ className = 'h-3.5 w-3.5' }) {
   )
 }
 
-export function AboutPage({ onRequestQuote }) {
+export function AboutPage({ teamMembers = publishedTeamMembers, onRequestQuote }) {
+  const founder =
+    (teamMembers || []).find((m) => m.memberType === 'Founder' || m.isFounder) ||
+    (teamMembers || [])[0]
+  const founderPhoto = founder?.photo || brand.photo || '/founder.webp'
+  const founderName = founder?.fullName || 'Syed Ahmad Mohayyudin'
+  const founderRole = founder?.designation || 'Founder & Lead Developer'
   const linkedinHref =
+    founder?.linkedin ||
     brand.socials.find((s) => s.id === 'linkedin')?.href ||
     'https://www.linkedin.com/in/syed-ahmad-mohayyudin/'
   const githubHref =
+    founder?.github ||
     brand.socials.find((s) => s.id === 'github')?.href ||
     'https://github.com/samagenticai'
 
@@ -186,8 +194,8 @@ export function AboutPage({ onRequestQuote }) {
             <figure className="mx-auto max-w-[260px] sm:max-w-[360px] lg:max-w-none">
               <div className="overflow-hidden rounded-[16px] bg-surface">
                 <img
-                  src={brand.photo || '/founder.webp'}
-                  alt="Syed Ahmad Mohayyudin, Founder & Lead Developer at Syed Ahmad Digital"
+                  src={founderPhoto}
+                  alt={`${founderName}, ${founderRole} at Syed Ahmad Digital`}
                   width="720"
                   height="900"
                   decoding="async"
@@ -199,10 +207,10 @@ export function AboutPage({ onRequestQuote }) {
               <figcaption className="mt-4 flex flex-wrap items-baseline justify-between gap-2 border-t border-line pt-4">
                 <div>
                   <p className="font-display text-[17px] font-bold tracking-[-0.02em] text-foreground">
-                    Syed Ahmad Mohayyudin
+                    {founderName}
                   </p>
                   <p className="mt-0.5 text-[13.5px] text-secondary">
-                    Founder &amp; Lead Developer
+                    {founderRole}
                   </p>
                 </div>
                 <span className="text-xs font-medium text-secondary">
@@ -407,10 +415,12 @@ export function AboutPage({ onRequestQuote }) {
   )
 }
 
-export function TeamPage() {
+export function TeamPage({ teamMembers = publishedTeamMembers }) {
   const canonicalUrl = `${brand.website}/team`
-  const founder = publishedTeamMembers.find((m) => m.isFounder) || publishedTeamMembers[0]
-  const isFounderOnly = publishedTeamMembers.length <= 1
+  const visibleMembers = Array.isArray(teamMembers) && teamMembers.length ? teamMembers : publishedTeamMembers
+  const founder =
+    visibleMembers.find((m) => m.memberType === 'Founder' || m.isFounder) || visibleMembers[0]
+  const isFounderOnly = visibleMembers.length <= 1
 
   const schemas = [
     ...(founder
@@ -528,7 +538,7 @@ export function TeamPage() {
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-x-10 gap-y-14 md:grid-cols-2 lg:grid-cols-3">
-              {publishedTeamMembers.map((member) => (
+              {visibleMembers.map((member) => (
                 <TeamMemberCard key={member.id} member={member} />
               ))}
             </div>

@@ -14,6 +14,17 @@ export const PROJECT_CATEGORIES = [
 
 export const PROJECT_TYPES = ['Client', 'Internal', 'Concept']
 
+export const TEAM_MEMBER_TYPES = ['Founder', 'Co-Founder', 'Employee', 'Specialist', 'Intern']
+
+export const TEAM_DEPARTMENTS = [
+  'Leadership',
+  'Engineering',
+  'AI & Automation',
+  'Design & Brand',
+  'Marketing & SEO',
+  'Operations',
+]
+
 export const BLOG_CATEGORIES = [
   'Web Development',
   'AI & Automation',
@@ -80,4 +91,46 @@ export function readFileAsDataUrl(file) {
     reader.onerror = () => reject(new Error('Could not read the selected image file.'))
     reader.readAsDataURL(file)
   })
+}
+
+/* Optimizes large mobile camera photos in-browser (max 1400px, JPEG/WebP) for fast reliable uploads */
+export async function prepareImageForUpload(file, maxDimension = 1400) {
+  if (!file) throw new Error('No image selected.')
+  const rawUrl = await readFileAsDataUrl(file)
+  if (typeof window === 'undefined' || typeof Image === 'undefined') return rawUrl
+  if (file.type === 'image/svg+xml' || file.type === 'image/gif') return rawUrl
+
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image()
+      el.onload = () => resolve(el)
+      el.onerror = () => reject(new Error('Could not decode image.'))
+      el.src = rawUrl
+    })
+
+    const { naturalWidth: w, naturalHeight: h } = img
+    if (!w || !h) return rawUrl
+
+    // Keep small files untouched if already well under limit and dimensions
+    if (w <= maxDimension && h <= maxDimension && file.size <= 1.5 * 1024 * 1024) {
+      return rawUrl
+    }
+
+    const scale = Math.min(1, maxDimension / Math.max(w, h))
+    const targetW = Math.max(1, Math.round(w * scale))
+    const targetH = Math.max(1, Math.round(h * scale))
+
+    const canvas = document.createElement('canvas')
+    canvas.width = targetW
+    canvas.height = targetH
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return rawUrl
+    ctx.drawImage(img, 0, 0, targetW, targetH)
+
+    const outType = file.type === 'image/png' ? 'image/webp' : 'image/jpeg'
+    const optimized = canvas.toDataURL(outType, 0.86)
+    return optimized.startsWith('data:image/') ? optimized : rawUrl
+  } catch {
+    return rawUrl
+  }
 }
