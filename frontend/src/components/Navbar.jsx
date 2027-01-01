@@ -76,7 +76,10 @@ function ThemeIcon({ theme }) {
   )
 }
 
-export default function Navbar({ scrolled, menu, setMenu, theme, toggleTheme }) {
+export default function Navbar({ scrolled, menu, setMenu, theme, toggleTheme, siteSettings }) {
+  const brandName = siteSettings?.agencyName || brand.name
+  const brandShortName = siteSettings?.shortName || brand.shortName
+  const brandLogo = siteSettings?.logo || brand.logo
   const headerRef = useRef(null)
   const triggerRef = useRef(null)
   const overlayRef = useRef(null)
@@ -229,10 +232,10 @@ export default function Navbar({ scrolled, menu, setMenu, theme, toggleTheme }) 
               to="/"
               onClick={() => setOpenDropdown(null)}
               className="group inline-flex items-center gap-2.5 text-left focus-visible:rounded-md sm:gap-3"
-              aria-label={brand.name}
+              aria-label={brandName}
             >
               <img
-                src={brand.logo}
+                src={brandLogo}
                 alt=""
                 aria-hidden="true"
                 width="36"
@@ -241,7 +244,7 @@ export default function Navbar({ scrolled, menu, setMenu, theme, toggleTheme }) 
               />
               <span className="leading-tight">
                 <span className="block font-display text-[14.5px] font-bold tracking-[-0.02em] text-foreground sm:text-[15.5px]">
-                  {brand.shortName}{' '}
+                  {brandShortName}{' '}
                 </span>
                 <span className="block text-[9.5px] font-semibold uppercase tracking-[0.2em] text-accent-text sm:text-[10px]">
                   {brand.subtitle}

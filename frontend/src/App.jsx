@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { fetchProjects, fetchPublicServices, fetchTeamMembers } from './api.js'
+import { fetchProjects, fetchPublicBlogs, fetchPublicServices, fetchSiteConfig, fetchTeamMembers } from './api.js'
 import BackToTop from './components/BackToTop.jsx'
 import Footer from './components/Footer.jsx'
 import Navbar from './components/Navbar.jsx'
@@ -53,6 +53,7 @@ const NotFoundPage = lazy(() =>
 )
 const AdminLayout = lazy(() => import('./pages/admin/AdminLayout.jsx'))
 const AdminOverviewPage = lazy(() => import('./pages/admin/AdminOverviewPage.jsx'))
+const AdminHomepagePage = lazy(() => import('./pages/admin/AdminHomepagePage.jsx'))
 const AdminInquiriesPage = lazy(() => import('./pages/admin/AdminInquiriesPage.jsx'))
 const AdminProjectsPage = lazy(() => import('./pages/admin/AdminProjectsPage.jsx'))
 const AdminServicesPage = lazy(() => import('./pages/admin/AdminServicesPage.jsx'))
@@ -60,6 +61,7 @@ const AdminTeamPage = lazy(() => import('./pages/admin/AdminTeamPage.jsx'))
 const AdminBlogsPage = lazy(() => import('./pages/admin/AdminBlogsPage.jsx'))
 const AdminMediaPage = lazy(() => import('./pages/admin/AdminMediaPage.jsx'))
 const AdminSettingsPage = lazy(() => import('./pages/admin/AdminSettingsPage.jsx'))
+const AdminSecurityPage = lazy(() => import('./pages/admin/AdminSecurityPage.jsx'))
 
 function RouteFallback() {
   return (
@@ -81,6 +83,8 @@ export default function App() {
   const [projects, setProjects] = useState(fallbackProjects)
   const [serviceCategoriesLive, setServiceCategoriesLive] = useState(fallbackServiceCategories)
   const [teamMembers, setTeamMembers] = useState(fallbackTeam)
+  const [siteConfig, setSiteConfig] = useState(null)
+  const [liveBlogs, setLiveBlogs] = useState([])
   const [menu, setMenu] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   const [inquiryPreset, setInquiryPreset] = useState(null)
@@ -134,29 +138,53 @@ export default function App() {
       })
     }
 
+    const syncLiveSiteConfig = () => {
+      fetchSiteConfig().then((cfg) => {
+        if (!alive || !cfg) return
+        setSiteConfig(cfg)
+      })
+    }
+
+    const syncLiveBlogs = () => {
+      fetchPublicBlogs().then((posts) => {
+        if (!alive || !Array.isArray(posts)) return
+        setLiveBlogs(posts)
+      })
+    }
+
     syncLiveProjects()
     syncLiveTeam()
     syncLiveServices()
+    syncLiveSiteConfig()
+    syncLiveBlogs()
 
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
         syncLiveProjects()
         syncLiveTeam()
         syncLiveServices()
+        syncLiveSiteConfig()
+        syncLiveBlogs()
       }
     }
     const onStorage = (e) => {
       if (e.key === 'sa-projects-sync') syncLiveProjects()
       if (e.key === 'sa-team-sync') syncLiveTeam()
       if (e.key === 'sa-services-sync') syncLiveServices()
+      if (e.key === 'sa-site-config-sync') syncLiveSiteConfig()
+      if (e.key === 'sa-blogs-sync') syncLiveBlogs()
     }
 
     window.addEventListener('focus', syncLiveProjects)
     window.addEventListener('focus', syncLiveTeam)
     window.addEventListener('focus', syncLiveServices)
+    window.addEventListener('focus', syncLiveSiteConfig)
+    window.addEventListener('focus', syncLiveBlogs)
     window.addEventListener('sa-projects-sync', syncLiveProjects)
     window.addEventListener('sa-team-sync', syncLiveTeam)
     window.addEventListener('sa-services-sync', syncLiveServices)
+    window.addEventListener('sa-site-config-sync', syncLiveSiteConfig)
+    window.addEventListener('sa-blogs-sync', syncLiveBlogs)
     window.addEventListener('storage', onStorage)
     document.addEventListener('visibilitychange', onVisibility)
 
@@ -165,13 +193,25 @@ export default function App() {
       window.removeEventListener('focus', syncLiveProjects)
       window.removeEventListener('focus', syncLiveTeam)
       window.removeEventListener('focus', syncLiveServices)
+      window.removeEventListener('focus', syncLiveSiteConfig)
+      window.removeEventListener('focus', syncLiveBlogs)
       window.removeEventListener('sa-projects-sync', syncLiveProjects)
       window.removeEventListener('sa-team-sync', syncLiveTeam)
       window.removeEventListener('sa-services-sync', syncLiveServices)
+      window.removeEventListener('sa-site-config-sync', syncLiveSiteConfig)
+      window.removeEventListener('sa-blogs-sync', syncLiveBlogs)
       window.removeEventListener('storage', onStorage)
       document.removeEventListener('visibilitychange', onVisibility)
     }
   }, [isAdminRoute, pathname])
+
+  // Apply dynamic favicon from Website Settings when configured
+  useEffect(() => {
+    const customFavicon = siteConfig?.settings?.favicon
+    if (!customFavicon || typeof document === 'undefined') return
+    const link = document.querySelector("link[rel~='icon']")
+    if (link) link.href = customFavicon
+  }, [siteConfig?.settings?.favicon])
 
   useEffect(() => {
     if (menu) {
@@ -202,6 +242,61 @@ export default function App() {
     navigate('/contact', { state: { inquiryPreset: nextPreset } })
   }
 
+  const siteSettings = siteConfig?.settings || null
+  const isMaintenanceActive = Boolean(!isAdminRoute && siteSettings?.maintenanceMode)
+
+  if (isMaintenanceActive) {
+    const waDigits = String(siteSettings?.whatsappNumber || '+923186887951').replace(/[^\d]/g, '')
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-canvas px-4 py-12 text-foreground">
+        <div className="w-full max-w-lg space-y-6 rounded-[18px] border border-line bg-surface p-7 text-center shadow-2xl sm:p-10">
+          <img
+            src={siteSettings?.logo || '/sa-logo.png'}
+            alt={siteSettings?.agencyName || 'Syed Ahmad Digital'}
+            className="mx-auto h-12 w-12 object-contain"
+          />
+          <div className="space-y-2">
+            <p className="text-[11.5px] font-semibold uppercase tracking-[0.16em] text-accent-text">
+              Scheduled Maintenance
+            </p>
+            <h1 className="font-display text-2xl font-extrabold tracking-[-0.025em] text-foreground sm:text-3xl">
+              {siteSettings?.maintenanceHeading || 'We are upgrading our website.'}
+            </h1>
+            <p className="text-[15px] leading-relaxed text-secondary">
+              {siteSettings?.maintenanceMessage ||
+                'Syed Ahmad Digital is undergoing scheduled maintenance and will be back shortly.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <a
+              href={`https://wa.me/${waDigits}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-[10px] bg-brand px-5 text-[14px] font-semibold text-navy hover:bg-[#47DEF2]"
+            >
+              WhatsApp Us ↗
+            </a>
+            <a
+              href={`mailto:${siteSettings?.email || 'syedahmaddigital@gmail.com'}`}
+              className="inline-flex min-h-[44px] items-center justify-center rounded-[10px] border border-line-strong px-5 text-[14px] font-medium text-foreground hover:bg-canvas"
+            >
+              {siteSettings?.email || 'syedahmaddigital@gmail.com'}
+            </a>
+          </div>
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={() => navigate('/admin')}
+              className="text-[12px] text-secondary/75 underline hover:text-accent-text"
+            >
+              Admin Sign In
+            </button>
+          </div>
+        </div>
+      </main>
+    )
+  }
+
   return (
     <>
       {!isAdminRoute && (
@@ -211,6 +306,7 @@ export default function App() {
           setMenu={setMenu}
           theme={theme}
           toggleTheme={toggleTheme}
+          siteSettings={siteSettings}
         />
       )}
 
@@ -223,6 +319,7 @@ export default function App() {
                 <HomePage
                   projects={projects}
                   teamMembers={teamMembers}
+                  homepageConfig={siteConfig?.homepage || null}
                   onRequestQuote={handleRequestQuote}
                 />
               }
@@ -259,19 +356,26 @@ export default function App() {
             />
             <Route path="/team" element={<TeamPage teamMembers={teamMembers} />} />
             <Route path="/contact" element={<ContactPage inquiryPreset={inquiryPreset} />} />
-            <Route path="/blog" element={<BlogPage />} />
-            <Route path="/blog/:slug" element={<BlogPostPage />} />
-            <Route path="/privacy-policy" element={<LegalPage pageKey="privacy-policy" />} />
+            <Route path="/blog" element={<BlogPage liveBlogs={liveBlogs} />} />
+            <Route path="/blog/:slug" element={<BlogPostPage liveBlogs={liveBlogs} />} />
+            <Route
+              path="/privacy-policy"
+              element={<LegalPage pageKey="privacy-policy" legalConfig={siteConfig?.legal?.privacyPolicy} />}
+            />
             <Route
               path="/terms-and-conditions"
-              element={<LegalPage pageKey="terms-and-conditions" />}
+              element={<LegalPage pageKey="terms-and-conditions" legalConfig={siteConfig?.legal?.termsAndConditions} />}
             />
-            <Route path="/cookie-policy" element={<LegalPage pageKey="cookie-policy" />} />
+            <Route
+              path="/cookie-policy"
+              element={<LegalPage pageKey="cookie-policy" legalConfig={siteConfig?.legal?.cookiePolicy} />}
+            />
             <Route
               path="/admin"
               element={<AdminLayout theme={theme} toggleTheme={toggleTheme} />}
             >
               <Route index element={<AdminOverviewPage />} />
+              <Route path="homepage" element={<AdminHomepagePage />} />
               <Route path="inquiries" element={<AdminInquiriesPage />} />
               <Route path="projects" element={<AdminProjectsPage />} />
               <Route path="services" element={<AdminServicesPage />} />
@@ -279,12 +383,13 @@ export default function App() {
               <Route path="blogs" element={<AdminBlogsPage />} />
               <Route path="media" element={<AdminMediaPage />} />
               <Route path="settings" element={<AdminSettingsPage />} />
+              <Route path="security" element={<AdminSecurityPage />} />
               <Route path="*" element={<Navigate to="/admin" replace />} />
             </Route>
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </Suspense>
-        {!isAdminRoute && <Footer />}
+        {!isAdminRoute && <Footer siteSettings={siteSettings} />}
       </main>
 
       {!isAdminRoute && <BackToTop hidden={menu} />}

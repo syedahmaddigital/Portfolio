@@ -36,10 +36,16 @@ function DiagonalArrow({ className = 'h-3.5 w-3.5' }) {
   )
 }
 
-export default function AboutStudio({ founder }) {
+export default function AboutStudio({ founder, homepageConfig }) {
   const founderPhoto = founder?.photo || brand.photo || '/founder.webp'
   const founderName = founder?.fullName || 'Syed Ahmad Mohayyudin'
   const founderRole = founder?.designation || 'Founder & Lead Developer'
+  const aboutEyebrow = homepageConfig?.aboutEyebrow || 'About Us'
+  const aboutHeading =
+    homepageConfig?.aboutHeading || 'Founder-led craft, built for real business outcomes.'
+  const aboutDescription =
+    homepageConfig?.aboutDescription ||
+    'Syed Ahmad Digital is a founder-led digital agency based in Multan, Pakistan. We combine full-stack web engineering, clean design, SEO and practical AI automation to help businesses earn trust and work smarter.'
   const linkedinHref =
     founder?.linkedin ||
     brand.socials.find((s) => s.id === 'linkedin')?.href ||
@@ -82,18 +88,18 @@ export default function AboutStudio({ founder }) {
       <div className="min-w-0 space-y-5 lg:col-span-8 lg:space-y-6">
         <div className="space-y-2 sm:space-y-3">
           <p className="text-[12px] font-medium uppercase tracking-[0.14em] text-accent-text sm:text-[12.5px]">
-            About Us
+            {aboutEyebrow}
           </p>
 
           <h2
             id="about-heading"
             className="font-display text-[clamp(1.625rem,3.3vw,2.95rem)] font-extrabold leading-[1.1] tracking-[-0.03em] text-foreground"
           >
-            Founder-led craft, built for real business outcomes.
+            {aboutHeading}
           </h2>
 
           <p className="max-w-2xl text-[15px] leading-[1.62] text-secondary sm:text-[16px] sm:leading-[1.68]">
-            Syed Ahmad Digital is a founder-led digital agency based in Multan, Pakistan. We combine full-stack web engineering, clean design, SEO and practical AI automation to help businesses earn trust and work smarter.
+            {aboutDescription}
           </p>
         </div>
 

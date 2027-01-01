@@ -2,7 +2,19 @@ import { Link } from 'react-router-dom'
 import HeroShowcaseRail from './HeroShowcaseRail.jsx'
 import PortfolioShowcase from './PortfolioShowcase.jsx'
 
-export function Hero({ projects }) {
+export function Hero({ projects, homepageConfig }) {
+  const eyebrowText = homepageConfig?.heroEyebrow || ''
+  const line1 = homepageConfig?.heroHeadingLine1 || 'Digital experiences.'
+  const line2 = homepageConfig?.heroHeadingLine2 || 'Smarter automation.'
+  const line3 = homepageConfig?.heroHeadingLine3 || 'Real business growth.'
+  const desc =
+    homepageConfig?.heroDescription ||
+    'We build websites, custom software and AI-powered workflows that help businesses attract customers, reduce manual work and grow.'
+  const primaryLabel = homepageConfig?.primaryCtaLabel || 'Start a Project'
+  const primaryTo = homepageConfig?.primaryCtaTo || '/contact'
+  const secondaryLabel = homepageConfig?.secondaryCtaLabel || 'Explore Our Work'
+  const secondaryTo = homepageConfig?.secondaryCtaTo || '/work'
+
   return (
     <section
       id="hero"
@@ -17,11 +29,17 @@ export function Hero({ projects }) {
               data-hero="eyebrow"
               className="text-[12px] font-medium tracking-[0.05em] text-secondary sm:text-[13px]"
             >
-              <span>Web Development</span>
-              <span className="mx-1.5 opacity-45" aria-hidden="true">·</span>
-              <span>Design</span>
-              <span className="mx-1.5 opacity-45" aria-hidden="true">·</span>
-              <span className="text-accent-text">AI Automation</span>
+              {eyebrowText && eyebrowText !== 'Web Development · Design · AI Automation' ? (
+                <span className="text-accent-text">{eyebrowText}</span>
+              ) : (
+                <>
+                  <span>Web Development</span>
+                  <span className="mx-1.5 opacity-45" aria-hidden="true">·</span>
+                  <span>Design</span>
+                  <span className="mx-1.5 opacity-45" aria-hidden="true">·</span>
+                  <span className="text-accent-text">AI Automation</span>
+                </>
+              )}
             </p>
 
             <h1
@@ -29,13 +47,13 @@ export function Hero({ projects }) {
               className="mt-3 font-display text-[clamp(1.75rem,7.8vw,2.65rem)] font-extrabold leading-[1.09] tracking-[-0.032em] text-foreground sm:mt-5 sm:text-[clamp(2.5rem,4vw,3.6rem)] sm:leading-[1.07] sm:tracking-[-0.035em]"
             >
               <span data-hero="line" className="block lg:whitespace-nowrap">
-                Digital experiences.
+                {line1}
               </span>
               <span data-hero="line" className="block text-accent-text lg:whitespace-nowrap">
-                Smarter automation.
+                {line2}
               </span>
               <span data-hero="line" className="block lg:whitespace-nowrap">
-                Real business growth.
+                {line3}
               </span>
             </h1>
 
@@ -43,7 +61,7 @@ export function Hero({ projects }) {
               data-hero="copy"
               className="mt-3.5 max-w-[510px] text-[15px] font-normal leading-[1.6] text-secondary sm:mt-6 sm:text-[clamp(1.0625rem,1.2vw,1.1875rem)] sm:leading-[1.65]"
             >
-              We build websites, custom software and AI-powered workflows that help businesses attract customers, reduce manual work and grow.
+              {desc}
             </p>
 
             <div
@@ -51,10 +69,10 @@ export function Hero({ projects }) {
               className="mt-5 flex flex-wrap items-center gap-2.5 sm:mt-8 sm:gap-3.5"
             >
               <Link
-                to="/contact"
+                to={primaryTo}
                 className="group inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] bg-brand px-4 py-2.5 text-[14px] font-semibold tracking-[-0.005em] text-navy transition-colors duration-200 hover:bg-[#47DEF2] sm:min-h-[48px] sm:flex-none sm:gap-2 sm:px-6 sm:py-3 sm:text-[14.5px]"
               >
-                <span>Start a Project</span>
+                <span>{primaryLabel}</span>
                 <span
                   className="inline-block transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
                   aria-hidden="true"
@@ -64,10 +82,10 @@ export function Hero({ projects }) {
               </Link>
 
               <Link
-                to="/work"
+                to={secondaryTo}
                 className="inline-flex min-h-[44px] flex-1 items-center justify-center whitespace-nowrap rounded-[10px] border border-line-strong bg-transparent px-4 py-2.5 text-[14px] font-medium text-foreground transition-colors duration-200 hover:border-foreground hover:bg-surface sm:min-h-[48px] sm:flex-none sm:px-6 sm:py-3 sm:text-[14.5px]"
               >
-                Explore Our Work
+                {secondaryLabel}
               </Link>
             </div>
           </div>

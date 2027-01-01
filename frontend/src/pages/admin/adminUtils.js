@@ -147,7 +147,10 @@ export const WORD_LIMITS = {
   serviceOverview: 65,   // Existing: 39–49 words
   teamBio: 40,           // Existing: 26 words
   blogExcerpt: 30,       // Existing: 19–22 words
-  blogContent: 1200,
+  blogContent: 2000,
+  heroDesc: 30,          // Existing: 20 words
+  aboutDesc: 48,         // Existing: 34 words
+  maintenanceMsg: 40,
   crmReminder: 20,
   crmNote: 100,
 }

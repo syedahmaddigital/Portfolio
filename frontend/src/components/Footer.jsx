@@ -96,7 +96,7 @@ function LockIcon({ unlocked = false, className = 'h-3.5 w-3.5' }) {
   )
 }
 
-export default function Footer() {
+export default function Footer({ siteSettings }) {
   const navigate = useNavigate()
   const [openGroup, setOpenGroup] = useState(null)
   const [adminOpen, setAdminOpen] = useState(false)
@@ -104,6 +104,26 @@ export default function Footer() {
     if (typeof window === 'undefined') return false
     return Boolean(window.sessionStorage.getItem('sa-admin-token'))
   })
+
+  const agencyName = siteSettings?.agencyName || brand.name
+  const agencyShortName = siteSettings?.shortName || brand.shortName
+  const agencyLogo = siteSettings?.logo || brand.logo
+  const whatsappNumber = siteSettings?.whatsappNumber || brand.whatsappNumber
+  const whatsappHref = siteSettings?.whatsappNumber
+    ? `https://wa.me/${String(siteSettings.whatsappNumber).replace(/[^\d]/g, '')}`
+    : brand.whatsappHref
+  const agencyEmail = siteSettings?.email || brand.email
+  const agencyLocation = siteSettings?.officeAddress || brand.location
+
+  const activeSocials = (() => {
+    if (!siteSettings?.socials) return brand.socials
+    const list = [
+      { id: 'linkedin', label: 'LinkedIn', href: siteSettings.socials.linkedin },
+      { id: 'github', label: 'GitHub', href: siteSettings.socials.github },
+      { id: 'instagram', label: 'Instagram', href: siteSettings.socials.instagram },
+    ].filter((item) => item.href && item.href.trim())
+    return list.length ? list : brand.socials
+  })()
 
   const handleLockClick = () => {
     if (typeof window !== 'undefined' && window.sessionStorage.getItem('sa-admin-token')) {
@@ -129,10 +149,10 @@ export default function Footer() {
             <Link
               to="/"
               className="inline-flex items-center gap-2.5 text-left sm:gap-3"
-              aria-label={brand.name}
+              aria-label={agencyName}
             >
               <img
-                src={brand.logo}
+                src={agencyLogo}
                 alt=""
                 aria-hidden="true"
                 loading="lazy"
@@ -143,7 +163,7 @@ export default function Footer() {
               />
               <span className="leading-tight">
                 <span className="block font-display text-[15px] font-bold tracking-[-0.02em] text-[#FFFFFF] sm:text-[15.5px]">
-                  {brand.shortName}{' '}
+                  {agencyShortName}{' '}
                 </span>
                 <span className="block text-[9.5px] font-semibold uppercase tracking-[0.2em] text-[#22D3EE] sm:text-[10px]">
                   {brand.subtitle}
@@ -152,11 +172,11 @@ export default function Footer() {
             </Link>
 
             <p className="max-w-xs text-[14px] leading-[1.62] text-[#98A2B3] sm:text-[14.5px] sm:leading-[1.68]">
-              Founder-led web development, custom software, design, SEO and AI automation agency based in Multan, Pakistan, serving businesses worldwide.
+              Founder-led web development, custom software, design, SEO and AI automation agency based in {agencyLocation}, serving businesses worldwide.
             </p>
 
             <div className="flex items-center gap-3 pt-0.5">
-              {brand.socials.map((soc) => (
+              {activeSocials.map((soc) => (
                 <a
                   key={soc.id}
                   href={soc.href}
@@ -279,25 +299,25 @@ export default function Footer() {
             <div className="mt-3 space-y-2.5 text-[14px] text-[#98A2B3] md:mt-4 md:space-y-3">
               <p>
                 <a
-                  href={brand.whatsappHref}
+                  href={whatsappHref}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex min-h-[36px] items-center gap-1.5 text-[#FFFFFF] transition-colors duration-200 hover:text-[#22D3EE] md:min-h-0"
                 >
-                  <span>WhatsApp ({brand.whatsappNumber})</span>
+                  <span>WhatsApp ({whatsappNumber})</span>
                   <DiagonalArrow className="h-3.5 w-3.5" />
                 </a>
               </p>
               <p>
                 <a
-                  href={`mailto:${brand.email}`}
+                  href={`mailto:${agencyEmail}`}
                   className="inline-flex min-h-[36px] items-center break-all text-[#FFFFFF] transition-colors duration-200 hover:text-[#22D3EE] md:min-h-0"
                 >
-                  {brand.email}
+                  {agencyEmail}
                 </a>
               </p>
               <p className="text-[13px] leading-relaxed text-[#98A2B3]">
-                {brand.location}
+                {agencyLocation}
               </p>
 
               <div className="pt-2">
@@ -316,7 +336,7 @@ export default function Footer() {
         {/* Bottom Row: Dynamic Copyright Year & Real Legal Routes */}
         <div className="mt-8 flex flex-col items-start justify-between gap-3 border-t border-[rgba(255,255,255,0.10)] pt-6 md:mt-14 md:flex-row md:items-center md:pt-7">
           <p className="text-[12.5px] text-[#98A2B3] sm:text-[13px]">
-            © {new Date().getFullYear()} {brand.name}. All rights reserved.
+            © {new Date().getFullYear()} {agencyName}. All rights reserved.
           </p>
 
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1">

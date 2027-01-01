@@ -171,6 +171,55 @@ export async function fetchPublicServiceBySlug(slug) {
   }
 }
 
+export async function fetchSiteConfig() {
+  try {
+    const res = await fetch(`${API}/api/site-config`, {
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+    })
+    if (!res.ok) return null
+    const contentType = res.headers.get('content-type') || ''
+    if (!contentType.includes('application/json')) return null
+    const data = await res.json()
+    return data?.config || null
+  } catch {
+    return null
+  }
+}
+
+export async function fetchPublicBlogs() {
+  try {
+    const res = await fetch(`${API}/api/blogs`, {
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+    })
+    if (!res.ok) return []
+    const contentType = res.headers.get('content-type') || ''
+    if (!contentType.includes('application/json')) return []
+    const data = await res.json()
+    return Array.isArray(data) ? data : []
+  } catch {
+    return []
+  }
+}
+
+export async function fetchPublicBlogBySlug(slug) {
+  if (!slug) return null
+  try {
+    const res = await fetch(`${API}/api/blogs/${encodeURIComponent(slug)}`, {
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+    })
+    if (!res.ok) return null
+    const contentType = res.headers.get('content-type') || ''
+    if (!contentType.includes('application/json')) return null
+    const data = await res.json()
+    return data?.blog || null
+  } catch {
+    return null
+  }
+}
+
 /* Production contact submission: supports live Express/Mongo API or external Formspree endpoint. */
 export async function sendMessage(payload) {
   const endpoint = FORMSPREE_URL || `${API}/api/contact`
@@ -210,6 +259,42 @@ export async function loginAdmin({ email, password }) {
     throw new Error('Cannot reach the backend server. Make sure the backend API is running.')
   }
   return parseJsonResponse(res, 'Sign in failed. Please check your email and password.')
+}
+
+export async function verifyAdmin2FA({ tempToken, code }) {
+  const res = await fetch(`${API}/api/auth/login/2fa`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({ tempToken, code }),
+  })
+  return parseJsonResponse(res, 'Invalid 2FA verification code.')
+}
+
+export async function requestPasswordReset(email) {
+  const res = await fetch(`${API}/api/auth/forgot-password`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({ email }),
+  })
+  return parseJsonResponse(res, 'Could not request password recovery code.')
+}
+
+export async function completePasswordReset({ email, code, newPassword }) {
+  const res = await fetch(`${API}/api/auth/reset-password`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({ email, code, newPassword }),
+  })
+  return parseJsonResponse(res, 'Could not reset password.')
 }
 
 export async function fetchAdminProfile(token) {

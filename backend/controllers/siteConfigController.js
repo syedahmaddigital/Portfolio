@@ -1,0 +1,203 @@
+import { isDbConnected } from '../config/db.js'
+import SiteConfig from '../models/SiteConfig.js'
+import { recordActivity } from '../utils/activity.js'
+
+const DEFAULT_CONFIG = {
+  homepage: {
+    heroEyebrow: 'Web Development · Design · AI Automation',
+    heroHeadingLine1: 'Digital experiences.',
+    heroHeadingLine2: 'Smarter automation.',
+    heroHeadingLine3: 'Real business growth.',
+    heroDescription:
+      'We build websites, custom software and AI-powered workflows that help businesses attract customers, reduce manual work and grow.',
+    primaryCtaLabel: 'Start a Project',
+    primaryCtaTo: '/contact',
+    secondaryCtaLabel: 'Explore Our Work',
+    secondaryCtaTo: '/work',
+    aboutEyebrow: 'About Us',
+    aboutHeading: 'Founder-led craft, built for real business outcomes.',
+    aboutDescription:
+      'Syed Ahmad Digital is a founder-led digital agency based in Multan, Pakistan. We combine full-stack web engineering, clean design, SEO and practical AI automation to help businesses earn trust and work smarter.',
+    sections: {
+      hero: true,
+      featuredWork: true,
+      services: true,
+      industries: true,
+      process: true,
+      about: true,
+      faq: true,
+      contact: true,
+    },
+  },
+  settings: {
+    agencyName: 'Syed Ahmad Digital',
+    shortName: 'Syed Ahmad',
+    logo: '/sa-logo.png',
+    favicon: '/sa-logo.png',
+    whatsappNumber: '+92 318 6887951',
+    email: 'syedahmaddigital@gmail.com',
+    officeAddress: 'Multan, Pakistan',
+    workingHours: 'Mon – Sat · 10:00 AM – 8:00 PM (PKT)',
+    socials: {
+      linkedin: 'https://www.linkedin.com/in/syed-ahmad-mohayyudin/',
+      github: 'https://github.com/samagenticai',
+      instagram: '',
+      facebook: '',
+      twitter: '',
+      youtube: '',
+    },
+    maintenanceMode: false,
+    maintenanceHeading: 'We are upgrading our website.',
+    maintenanceMessage:
+      'Syed Ahmad Digital is undergoing scheduled maintenance and will be back shortly. Reach us directly on WhatsApp or email anytime.',
+  },
+  legal: {
+    privacyPolicy: { title: 'Privacy Policy', subtitle: '', lastUpdated: '', published: false, content: '' },
+    termsAndConditions: { title: 'Terms & Conditions', subtitle: '', lastUpdated: '', published: false, content: '' },
+    cookiePolicy: { title: 'Cookie Policy', subtitle: '', lastUpdated: '', published: false, content: '' },
+  },
+}
+
+function mergeConfig(doc) {
+  if (!doc) return DEFAULT_CONFIG
+  return {
+    homepage: {
+      ...DEFAULT_CONFIG.homepage,
+      ...(doc.homepage || {}),
+      sections: {
+        ...DEFAULT_CONFIG.homepage.sections,
+        ...(doc.homepage?.sections || {}),
+      },
+    },
+    settings: {
+      ...DEFAULT_CONFIG.settings,
+      ...(doc.settings || {}),
+      socials: {
+        ...DEFAULT_CONFIG.settings.socials,
+        ...(doc.settings?.socials || {}),
+      },
+    },
+    legal: {
+      privacyPolicy: {
+        ...DEFAULT_CONFIG.legal.privacyPolicy,
+        ...(doc.legal?.privacyPolicy || {}),
+      },
+      termsAndConditions: {
+        ...DEFAULT_CONFIG.legal.termsAndConditions,
+        ...(doc.legal?.termsAndConditions || {}),
+      },
+      cookiePolicy: {
+        ...DEFAULT_CONFIG.legal.cookiePolicy,
+        ...(doc.legal?.cookiePolicy || {}),
+      },
+    },
+    updatedAt: doc.updatedAt || null,
+  }
+}
+
+export async function getPublicSiteConfig(_req, res, next) {
+  try {
+    res.set('Cache-Control', 'no-store')
+    if (!isDbConnected()) {
+      return res.json({ ok: true, config: DEFAULT_CONFIG })
+    }
+    const doc = await SiteConfig.findOne({ key: 'main' }).lean()
+    return res.json({ ok: true, config: mergeConfig(doc) })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+export async function getAdminSiteConfig(_req, res, next) {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
+    }
+    const doc = await SiteConfig.findOne({ key: 'main' }).lean()
+    return res.json({ ok: true, config: mergeConfig(doc) })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+export async function updateAdminSiteConfig(req, res, next) {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
+    }
+
+    const body = req.body ?? {}
+    const existing = await SiteConfig.findOne({ key: 'main' }).lean()
+    const current = mergeConfig(existing)
+
+    const nextHomepage = body.homepage
+      ? {
+          ...current.homepage,
+          ...body.homepage,
+          sections: {
+            ...current.homepage.sections,
+            ...(body.homepage.sections || {}),
+          },
+        }
+      : current.homepage
+
+    const nextSettings = body.settings
+      ? {
+          ...current.settings,
+          ...body.settings,
+          socials: {
+            ...current.settings.socials,
+            ...(body.settings.socials || {}),
+          },
+        }
+      : current.settings
+
+    const nextLegal = body.legal
+      ? {
+          privacyPolicy: {
+            ...current.legal.privacyPolicy,
+            ...(body.legal.privacyPolicy || {}),
+          },
+          termsAndConditions: {
+            ...current.legal.termsAndConditions,
+            ...(body.legal.termsAndConditions || {}),
+          },
+          cookiePolicy: {
+            ...current.legal.cookiePolicy,
+            ...(body.legal.cookiePolicy || {}),
+          },
+        }
+      : current.legal
+
+    const updated = await SiteConfig.findOneAndUpdate(
+      { key: 'main' },
+      {
+        $set: {
+          key: 'main',
+          homepage: nextHomepage,
+          settings: nextSettings,
+          legal: nextLegal,
+        },
+      },
+      { upsert: true, returnDocument: 'after' },
+    ).lean()
+
+    const actionLabel = body.homepage
+      ? 'Homepage content updated'
+      : body.legal
+        ? 'Legal pages updated'
+        : 'Website settings updated'
+
+    await recordActivity({
+      action: actionLabel,
+      detail: nextSettings.maintenanceMode ? 'Maintenance mode enabled' : nextSettings.agencyName,
+      category: 'auth',
+      actor: req.admin?.name || 'Admin',
+    })
+
+    return res.json({ ok: true, config: mergeConfig(updated) })
+  } catch (err) {
+    return next(err)
+  }
+}
+

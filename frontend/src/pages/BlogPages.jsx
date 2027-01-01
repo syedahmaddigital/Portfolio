@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { fetchPublicBlogBySlug } from '../api.js'
 import CtaSection from '../components/ui/CtaSection.jsx'
 import PageHeader from '../components/ui/PageHeader.jsx'
 import SEO from '../components/ui/SEO.jsx'
@@ -18,6 +19,57 @@ import {
 import { NotFoundPage } from './LegalAndNotFoundPages.jsx'
 
 const PAGE_SIZE = 6
+
+function normalizeLiveBlogPost(item) {
+  if (!item) return null
+  const content = String(item.content || '')
+  const isHtml = /<\/?(p|h2|h3|ul|ol|li|blockquote|strong|em|div|br)\b/i.test(content)
+  return {
+    slug: item.slug,
+    title: item.title,
+    category: item.category || 'Web Development',
+    excerpt: item.excerpt || '',
+    content,
+    isHtml,
+    coverImage: item.coverImage || '/og-image.jpg',
+    ogImage: item.ogImage || item.coverImage || '/og-image.jpg',
+    coverAlt: item.title,
+    readTime: item.readingTime || '5 min read',
+    publishedAt: item.publishedAt || item.createdAt || new Date().toISOString(),
+    updatedAt: item.updatedAt || item.publishedAt || item.createdAt || new Date().toISOString(),
+    seoTitle: item.seoTitle || item.title,
+    seoDescription: item.seoDescription || item.excerpt || '',
+    canonicalUrl: item.canonicalUrl || '',
+    featured: false,
+    author: {
+      name: item.authorName || 'Syed Ahmad Mohayyudin',
+      role: 'Author · Syed Ahmad Digital',
+      location: 'Multan, Pakistan',
+      avatar: '/founder.webp',
+      profilePath: '/about',
+    },
+    internalLinks: [
+      { label: 'Explore All Services', to: '/services' },
+      { label: 'AI & Automation', to: '/ai-automation' },
+      { label: 'Start a Project', to: '/contact' },
+    ],
+  }
+}
+
+function mergeBlogsWithFallback(liveBlogs = []) {
+  const normalized = (liveBlogs || []).map(normalizeLiveBlogPost).filter(Boolean)
+  if (!normalized.length) return blogPosts
+  const seen = new Set(normalized.map((p) => p.slug))
+  const remaining = blogPosts.filter((p) => !seen.has(p.slug))
+  return [...normalized, ...remaining]
+}
+
+function sanitizeBlogHtml(html) {
+  return String(html || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/on\w+\s*=\s*["'][^"']*["']/gi, '')
+    .replace(/javascript:/gi, '')
+}
 
 function DiagonalArrow({ className = 'h-3.5 w-3.5' }) {
   return (
@@ -86,34 +138,36 @@ function InlineMarkdown({ text }) {
   })
 }
 
-export function BlogPage() {
+export function BlogPage({ liveBlogs = [] }) {
   const [selectedCategory, setSelectedCategory] = useState('All')
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
 
+  const allPosts = useMemo(() => mergeBlogsWithFallback(liveBlogs), [liveBlogs])
+
   const categoryCounts = useMemo(() => {
     const map = new Map()
     for (const cat of BLOG_CATEGORIES) map.set(cat, 0)
-    for (const post of blogPosts) {
+    for (const post of allPosts) {
       map.set(post.category, (map.get(post.category) || 0) + 1)
     }
     return map
-  }, [])
+  }, [allPosts])
 
   const featuredPost = useMemo(
-    () => blogPosts.find((p) => p.featured) || blogPosts[0] || null,
-    [],
+    () => allPosts.find((p) => p.featured) || allPosts[0] || null,
+    [allPosts],
   )
 
   const filteredPosts = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return blogPosts.filter((post) => {
+    return allPosts.filter((post) => {
       if (selectedCategory !== 'All' && post.category !== selectedCategory) return false
       if (!q) return true
       const haystack = `${post.title} ${post.excerpt} ${post.category} ${post.content}`.toLowerCase()
       return haystack.includes(q)
     })
-  }, [selectedCategory, query])
+  }, [allPosts, selectedCategory, query])
 
   const showFeaturedBanner =
     selectedCategory === 'All' && !query.trim() && page === 1 && Boolean(featuredPost)
@@ -209,7 +263,7 @@ export function BlogPage() {
                   : 'border-line bg-surface text-secondary hover:border-line-strong hover:text-foreground'
               }`}
             >
-              All Insights ({blogPosts.length})
+              All Insights ({allPosts.length})
             </button>
 
             {BLOG_CATEGORIES.map((cat) => {
@@ -472,12 +526,43 @@ export function BlogPage() {
   )
 }
 
-export function BlogPostPage() {
+export function BlogPostPage({ liveBlogs = [] }) {
   const { slug } = useParams()
-  const post = getPublishedPostBySlug(slug)
+  const [fetchedPost, setFetchedPost] = useState(null)
+  const [checkedRemote, setCheckedRemote] = useState(false)
 
-  if (!post) return <NotFoundPage />
-  return <BlogArticleView key={post.slug} post={post} />
+  const matchedPost = useMemo(() => {
+    const liveMatch = (liveBlogs || []).find((b) => b.slug === slug)
+    if (liveMatch) return normalizeLiveBlogPost(liveMatch)
+    return getPublishedPostBySlug(slug) || null
+  }, [liveBlogs, slug])
+
+  useEffect(() => {
+    if (matchedPost || !slug) return undefined
+    let active = true
+    fetchPublicBlogBySlug(slug).then((data) => {
+      if (!active) return
+      setFetchedPost(data ? normalizeLiveBlogPost(data) : null)
+      setCheckedRemote(true)
+    })
+    return () => {
+      active = false
+    }
+  }, [matchedPost, slug])
+
+  const activePost = matchedPost || fetchedPost
+  if (!activePost) {
+    if (!checkedRemote) {
+      return (
+        <div className="min-h-[60vh] bg-canvas px-4 pt-32 pb-16 text-center text-secondary">
+          Loading article...
+        </div>
+      )
+    }
+    return <NotFoundPage />
+  }
+
+  return <BlogArticleView key={activePost.slug} post={activePost} />
 }
 
 function BlogArticleView({ post }) {
@@ -506,9 +591,12 @@ function BlogArticleView({ post }) {
     return () => observer.disconnect()
   }, [toc])
 
-  const articleUrl = `${brand.website}/blog/${post.slug}`
-  const absoluteImage = post.coverImage
-    ? `${brand.website}${post.coverImage}`
+  const articleUrl = post.canonicalUrl || `${brand.website}/blog/${post.slug}`
+  const rawOg = post.ogImage || post.coverImage
+  const absoluteImage = rawOg
+    ? rawOg.startsWith('http')
+      ? rawOg
+      : `${brand.website}${rawOg}`
     : `${brand.website}/og-image.jpg`
 
   const schemas = [
@@ -755,68 +843,75 @@ function BlogArticleView({ post }) {
                   </div>
                 )}
 
-                {/* Structured Markdown Content */}
-                <div className="space-y-5">
-                  {blocks.map((block, idx) => {
-                    if (block.type === 'h2') {
+                {/* Structured Content (Supports both Rich HTML from Admin CMS and Markdown) */}
+                {post.isHtml ? (
+                  <div
+                    className="space-y-4 text-[15.5px] leading-[1.78] text-secondary sm:text-[16px] [&_a]:font-medium [&_a]:text-accent-text [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-brand [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:text-foreground [&_h2]:pt-4 [&_h2]:font-display [&_h2]:text-[22px] [&_h2]:font-bold [&_h2]:text-foreground [&_h3]:pt-2 [&_h3]:font-display [&_h3]:text-[18px] [&_h3]:font-bold [&_h3]:text-foreground [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-6 [&_strong]:text-foreground [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-6"
+                    dangerouslySetInnerHTML={{ __html: sanitizeBlogHtml(post.content) }}
+                  />
+                ) : (
+                  <div className="space-y-5">
+                    {blocks.map((block, idx) => {
+                      if (block.type === 'h2') {
+                        return (
+                          <h2
+                            key={block.id}
+                            id={block.id}
+                            className="scroll-mt-28 pt-4 font-display text-[22px] font-bold leading-snug tracking-[-0.025em] text-foreground first:pt-0 sm:text-[26px]"
+                          >
+                            {block.text}
+                          </h2>
+                        )
+                      }
+                      if (block.type === 'h3') {
+                        return (
+                          <h3
+                            key={block.id}
+                            id={block.id}
+                            className="scroll-mt-28 pt-2 font-display text-[18px] font-bold leading-snug tracking-[-0.015em] text-foreground sm:text-[20px]"
+                          >
+                            {block.text}
+                          </h3>
+                        )
+                      }
+                      if (block.type === 'quote') {
+                        return (
+                          <blockquote
+                            key={`q-${idx}`}
+                            className="border-l-2 border-brand pl-4 text-[15.5px] font-medium leading-[1.7] text-foreground sm:pl-5 sm:text-[16px]"
+                          >
+                            <InlineMarkdown text={block.text} />
+                          </blockquote>
+                        )
+                      }
+                      if (block.type === 'list') {
+                        return (
+                          <ul key={`ul-${idx}`} className="space-y-2.5 py-1">
+                            {block.items.map((item) => (
+                              <li
+                                key={item}
+                                className="flex items-start gap-2.5 text-[15.5px] leading-[1.7] text-secondary"
+                              >
+                                <span
+                                  className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand"
+                                  aria-hidden="true"
+                                />
+                                <span>
+                                  <InlineMarkdown text={item} />
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )
+                      }
                       return (
-                        <h2
-                          key={block.id}
-                          id={block.id}
-                          className="scroll-mt-28 pt-4 font-display text-[22px] font-bold leading-snug tracking-[-0.025em] text-foreground first:pt-0 sm:text-[26px]"
-                        >
-                          {block.text}
-                        </h2>
-                      )
-                    }
-                    if (block.type === 'h3') {
-                      return (
-                        <h3
-                          key={block.id}
-                          id={block.id}
-                          className="scroll-mt-28 pt-2 font-display text-[18px] font-bold leading-snug tracking-[-0.015em] text-foreground sm:text-[20px]"
-                        >
-                          {block.text}
-                        </h3>
-                      )
-                    }
-                    if (block.type === 'quote') {
-                      return (
-                        <blockquote
-                          key={`q-${idx}`}
-                          className="border-l-2 border-brand pl-4 text-[15.5px] font-medium leading-[1.7] text-foreground sm:pl-5 sm:text-[16px]"
-                        >
+                        <p key={`p-${idx}`} className="text-[15.5px] leading-[1.78] text-secondary sm:text-[16px]">
                           <InlineMarkdown text={block.text} />
-                        </blockquote>
+                        </p>
                       )
-                    }
-                    if (block.type === 'list') {
-                      return (
-                        <ul key={`ul-${idx}`} className="space-y-2.5 py-1">
-                          {block.items.map((item) => (
-                            <li
-                              key={item}
-                              className="flex items-start gap-2.5 text-[15.5px] leading-[1.7] text-secondary"
-                            >
-                              <span
-                                className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand"
-                                aria-hidden="true"
-                              />
-                              <span>
-                                <InlineMarkdown text={item} />
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      )
-                    }
-                    return (
-                      <p key={`p-${idx}`} className="text-[15.5px] leading-[1.78] text-secondary sm:text-[16px]">
-                        <InlineMarkdown text={block.text} />
-                      </p>
-                    )
-                  })}
-                </div>
+                    })}
+                  </div>
+                )}
 
                 {/* Relevant Internal Links Strip */}
                 {post.internalLinks?.length > 0 && (

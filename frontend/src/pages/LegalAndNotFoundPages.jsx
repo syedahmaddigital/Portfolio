@@ -5,9 +5,48 @@ import SEO from '../components/ui/SEO.jsx'
 import { brand } from '../data.js'
 import { legalNavList, legalPages } from '../data/legalPages.js'
 
-export function LegalPage({ pageKey }) {
+function sanitizeLegalHtml(html) {
+  return String(html || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/on\w+\s*=\s*["'][^"']*["']/gi, '')
+    .replace(/javascript:/gi, '')
+}
+
+export function LegalPage({ pageKey, legalConfig }) {
   const doc = legalPages[pageKey]
   if (!doc) return <NotFoundPage />
+
+  if (legalConfig?.published && legalConfig?.content?.trim()) {
+    const customTitle = legalConfig.title?.trim() || doc.title
+    const customSummary = legalConfig.subtitle?.trim() || doc.summary
+    const eyebrow = legalConfig.lastUpdated
+      ? `${doc.eyebrow} · Last Updated ${legalConfig.lastUpdated}`
+      : doc.eyebrow
+
+    return (
+      <>
+        <SEO title={customTitle} path={`/${doc.slug}`} description={customSummary} />
+        <PageHeader
+          breadcrumbs={[
+            { label: 'Home', to: '/' },
+            { label: customTitle },
+          ]}
+          eyebrow={eyebrow}
+          title={customTitle}
+          description={customSummary}
+        />
+        <section className="bg-[#0C1526] px-4 py-10 sm:px-6 sm:py-16 lg:px-8 lg:py-20 [html[data-theme='light']_&]:bg-offwhite">
+          <div className="mx-auto w-full max-w-4xl">
+            <article
+              className="space-y-4 text-[15.5px] leading-[1.75] text-secondary [&_a]:text-accent-text [&_a]:underline [&_h2]:pt-4 [&_h2]:font-display [&_h2]:text-[22px] [&_h2]:font-bold [&_h2]:text-foreground [&_h3]:pt-2 [&_h3]:font-display [&_h3]:text-[18px] [&_h3]:font-bold [&_h3]:text-foreground [&_ol]:list-decimal [&_ol]:pl-6 [&_strong]:text-foreground [&_ul]:list-disc [&_ul]:pl-6"
+              dangerouslySetInnerHTML={{ __html: sanitizeLegalHtml(legalConfig.content) }}
+            />
+          </div>
+        </section>
+      </>
+    )
+  }
+
   return <LegalDocument key={doc.slug} doc={doc} />
 }
 

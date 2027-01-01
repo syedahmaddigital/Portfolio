@@ -1,6 +1,13 @@
 import { Suspense, useCallback, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
-import { fetchAdminOverview, fetchAdminProfile, loginAdmin } from '../../api.js'
+import {
+  completePasswordReset,
+  fetchAdminOverview,
+  fetchAdminProfile,
+  loginAdmin,
+  requestPasswordReset,
+  verifyAdmin2FA,
+} from '../../api.js'
 import SEO from '../../components/ui/SEO.jsx'
 import { brand } from '../../data.js'
 import { ADMIN_TOKEN_KEY, adminInputCls } from './adminUtils.js'
@@ -14,6 +21,12 @@ function NavIcon({ id, className = 'h-[18px] w-[18px]' }) {
           <rect x="14" y="3" width="7" height="5" rx="1.5" />
           <rect x="14" y="12" width="7" height="9" rx="1.5" />
           <rect x="3" y="16" width="7" height="5" rx="1.5" />
+        </svg>
+      )
+    case 'homepage':
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5Z" />
         </svg>
       )
     case 'inquiries':
@@ -67,6 +80,13 @@ function NavIcon({ id, className = 'h-[18px] w-[18px]' }) {
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
         </svg>
       )
+    case 'security':
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+          <path d="m9 12 2 2 4-4" />
+        </svg>
+      )
     default:
       return null
   }
@@ -74,13 +94,15 @@ function NavIcon({ id, className = 'h-[18px] w-[18px]' }) {
 
 const ROUTE_TITLES = {
   '/admin': 'Overview',
+  '/admin/homepage': 'Homepage',
   '/admin/inquiries': 'Inquiries',
   '/admin/projects': 'Projects',
   '/admin/services': 'Services',
   '/admin/team': 'Team Members',
-  '/admin/blogs': 'Blogs',
+  '/admin/blogs': 'Blogs & SEO',
   '/admin/media': 'Media Library',
-  '/admin/settings': 'Settings',
+  '/admin/settings': 'Website Settings',
+  '/admin/security': 'Security',
 }
 
 export default function AdminLayout({ theme = 'dark', toggleTheme }) {
@@ -97,10 +119,16 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
   const [banner, setBanner] = useState({ type: '', text: '' })
 
   // Direct login gate state when visiting any /admin/* route while signed out
+  const [loginStep, setLoginStep] = useState('login') // 'login' | '2fa' | 'forgot' | 'reset'
   const [loginEmail, setLoginEmail] = useState('')
   const [loginPassword, setLoginPassword] = useState('')
+  const [tempToken, setTempToken] = useState('')
+  const [twoFaCode, setTwoFaCode] = useState('')
+  const [resetCode, setResetCode] = useState('')
+  const [resetNewPwd, setResetNewPwd] = useState('')
   const [loginBusy, setLoginBusy] = useState(false)
   const [loginError, setLoginError] = useState('')
+  const [loginNotice, setLoginNotice] = useState('')
 
   const clearSession = useCallback(() => {
     if (typeof window !== 'undefined') {
@@ -177,10 +205,23 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [sidebarOpen])
 
+  const completeGateAuth = (data) => {
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.setItem(ADMIN_TOKEN_KEY, data.token)
+    }
+    setToken(data.token)
+    setAdmin(data.admin)
+    setLoginPassword('')
+    setTwoFaCode('')
+    setTempToken('')
+    setLoginStep('login')
+  }
+
   const handleLoginSubmit = async (e) => {
     e.preventDefault()
     if (loginBusy) return
     setLoginError('')
+    setLoginNotice('')
     const cleanEmail = loginEmail.trim().toLowerCase()
     if (!cleanEmail || !loginPassword) {
       setLoginError('Please enter your admin email and password.')
@@ -189,14 +230,70 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
     setLoginBusy(true)
     try {
       const data = await loginAdmin({ email: cleanEmail, password: loginPassword })
-      if (typeof window !== 'undefined') {
-        window.sessionStorage.setItem(ADMIN_TOKEN_KEY, data.token)
+      if (data.requires2FA && data.tempToken) {
+        setTempToken(data.tempToken)
+        setLoginStep('2fa')
+      } else {
+        completeGateAuth(data)
       }
-      setToken(data.token)
-      setAdmin(data.admin)
-      setLoginPassword('')
     } catch (err) {
       setLoginError(err.message || 'Invalid email or password.')
+    } finally {
+      setLoginBusy(false)
+    }
+  }
+
+  const handle2FASubmit = async (e) => {
+    e.preventDefault()
+    if (loginBusy) return
+    setLoginError('')
+    setLoginBusy(true)
+    try {
+      const data = await verifyAdmin2FA({ tempToken, code: twoFaCode.trim() })
+      completeGateAuth(data)
+    } catch (err) {
+      setLoginError(err.message || 'Invalid 2FA verification code.')
+    } finally {
+      setLoginBusy(false)
+    }
+  }
+
+  const handleForgotSubmit = async (e) => {
+    e.preventDefault()
+    if (loginBusy) return
+    setLoginError('')
+    setLoginNotice('')
+    setLoginBusy(true)
+    try {
+      const res = await requestPasswordReset(loginEmail.trim().toLowerCase())
+      setLoginNotice(res.message || 'Recovery code generated.')
+      setLoginStep('reset')
+    } catch (err) {
+      setLoginError(err.message || 'Could not request recovery code.')
+    } finally {
+      setLoginBusy(false)
+    }
+  }
+
+  const handleResetSubmit = async (e) => {
+    e.preventDefault()
+    if (loginBusy) return
+    setLoginError('')
+    setLoginNotice('')
+    setLoginBusy(true)
+    try {
+      const res = await completePasswordReset({
+        email: loginEmail.trim().toLowerCase(),
+        code: resetCode.trim(),
+        newPassword: resetNewPwd,
+      })
+      setLoginNotice(res.message || 'Password updated. Sign in with your new password.')
+      setResetCode('')
+      setResetNewPwd('')
+      setLoginPassword('')
+      setLoginStep('login')
+    } catch (err) {
+      setLoginError(err.message || 'Could not reset password.')
     } finally {
       setLoginBusy(false)
     }
@@ -208,13 +305,15 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
 
   const navItems = [
     { id: 'overview', to: '/admin', label: 'Overview', end: true },
+    { id: 'homepage', to: '/admin/homepage', label: 'Homepage' },
     { id: 'inquiries', to: '/admin/inquiries', label: 'Inquiries', badge: stats.newMessagesCount || 0 },
     { id: 'projects', to: '/admin/projects', label: 'Projects', badge: stats.projectsCount || 0 },
     { id: 'services', to: '/admin/services', label: 'Services', badge: stats.servicesCount || 87 },
     { id: 'team', to: '/admin/team', label: 'Team Members', badge: stats.teamCount || 0 },
-    { id: 'blogs', to: '/admin/blogs', label: 'Blogs', badge: stats.publishedBlogsCount || 0 },
+    { id: 'blogs', to: '/admin/blogs', label: 'Blogs & SEO', badge: stats.publishedBlogsCount || 0 },
     { id: 'media', to: '/admin/media', label: 'Media Library' },
-    { id: 'settings', to: '/admin/settings', label: 'Settings' },
+    { id: 'settings', to: '/admin/settings', label: 'Website Settings' },
+    { id: 'security', to: '/admin/security', label: 'Security' },
   ]
 
   if (!token) {
@@ -242,10 +341,16 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
 
             <div className="space-y-1.5">
               <h1 className="font-display text-2xl font-extrabold tracking-[-0.025em] text-foreground">
-                Sign in to Dashboard
+                {loginStep === '2fa'
+                  ? 'Two-Factor Verification'
+                  : loginStep === 'login'
+                    ? 'Sign in to Dashboard'
+                    : 'Reset Admin Password'}
               </h1>
               <p className="text-[14px] text-secondary">
-                Manage projects, team members, blogs, client inquiries and media library.
+                {loginStep === '2fa'
+                  ? 'Enter your 6-digit authenticator code or a backup code.'
+                  : 'Manage projects, homepage, services, blogs, media, settings and security.'}
               </p>
             </div>
 
@@ -258,47 +363,164 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
               </div>
             )}
 
-            <form onSubmit={handleLoginSubmit} noValidate className="space-y-4">
-              <div>
-                <label htmlFor="dash-login-email" className="mb-1.5 block text-[13.5px] font-medium text-foreground">
-                  Admin Email
-                </label>
+            {loginNotice && (
+              <div
+                role="status"
+                className="rounded-[10px] border border-emerald-400/35 bg-emerald-500/10 px-3.5 py-2.5 text-[13.5px] text-emerald-300 [html[data-theme='light']_&]:text-emerald-800"
+              >
+                {loginNotice}
+              </div>
+            )}
+
+            {loginStep === 'login' && (
+              <form onSubmit={handleLoginSubmit} noValidate className="space-y-4">
+                <div>
+                  <label htmlFor="dash-login-email" className="mb-1.5 block text-[13.5px] font-medium text-foreground">
+                    Admin Email
+                  </label>
+                  <input
+                    id="dash-login-email"
+                    type="email"
+                    required
+                    autoComplete="username"
+                    placeholder="syedahmaddigital@gmail.com"
+                    value={loginEmail}
+                    onChange={(e) => setLoginEmail(e.target.value)}
+                    className={adminInputCls}
+                  />
+                </div>
+
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <label htmlFor="dash-login-password" className="text-[13.5px] font-medium text-foreground">
+                      Password
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLoginError('')
+                        setLoginNotice('')
+                        setLoginStep('forgot')
+                      }}
+                      className="text-[12.5px] font-medium text-accent-text hover:underline"
+                    >
+                      Forgot password?
+                    </button>
+                  </div>
+                  <input
+                    id="dash-login-password"
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    placeholder="Enter your password"
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    className={adminInputCls}
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loginBusy}
+                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-[10px] bg-brand px-5 text-[14.5px] font-semibold text-navy transition-colors hover:bg-[#47DEF2] disabled:opacity-55"
+                >
+                  <span>{loginBusy ? 'Signing In...' : 'Open Dashboard ↗'}</span>
+                </button>
+              </form>
+            )}
+
+            {loginStep === '2fa' && (
+              <form onSubmit={handle2FASubmit} className="space-y-4">
                 <input
-                  id="dash-login-email"
+                  type="text"
+                  required
+                  autoFocus
+                  value={twoFaCode}
+                  onChange={(e) => setTwoFaCode(e.target.value)}
+                  placeholder="6-digit code or backup code"
+                  className={adminInputCls}
+                />
+                <button
+                  type="submit"
+                  disabled={loginBusy}
+                  className="inline-flex min-h-[46px] w-full items-center justify-center rounded-[10px] bg-brand px-5 text-[14.5px] font-semibold text-navy hover:bg-[#47DEF2] disabled:opacity-55"
+                >
+                  {loginBusy ? 'Verifying...' : 'Verify & Open Dashboard'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLoginStep('login')}
+                  className="w-full text-center text-[13px] text-secondary hover:text-foreground"
+                >
+                  ← Back to sign in
+                </button>
+              </form>
+            )}
+
+            {loginStep === 'forgot' && (
+              <form onSubmit={handleForgotSubmit} className="space-y-4">
+                <input
                   type="email"
                   required
-                  autoComplete="username"
-                  placeholder="syedahmaddigital@gmail.com"
                   value={loginEmail}
                   onChange={(e) => setLoginEmail(e.target.value)}
+                  placeholder="syedahmaddigital@gmail.com"
                   className={adminInputCls}
                 />
-              </div>
+                <button
+                  type="submit"
+                  disabled={loginBusy}
+                  className="inline-flex min-h-[46px] w-full items-center justify-center rounded-[10px] bg-brand px-5 text-[14.5px] font-semibold text-navy hover:bg-[#47DEF2] disabled:opacity-55"
+                >
+                  {loginBusy ? 'Generating...' : 'Request Recovery Code'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLoginStep('login')}
+                  className="w-full text-center text-[13px] text-secondary hover:text-foreground"
+                >
+                  ← Back to sign in
+                </button>
+              </form>
+            )}
 
-              <div>
-                <label htmlFor="dash-login-password" className="mb-1.5 block text-[13.5px] font-medium text-foreground">
-                  Password
-                </label>
+            {loginStep === 'reset' && (
+              <form onSubmit={handleResetSubmit} className="space-y-4">
                 <input
-                  id="dash-login-password"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  required
+                  value={resetCode}
+                  onChange={(e) => setResetCode(e.target.value.replace(/\D/g, ''))}
+                  placeholder="6-digit recovery code"
+                  className={adminInputCls}
+                />
+                <input
                   type="password"
                   required
-                  autoComplete="current-password"
-                  placeholder="Enter your password"
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
+                  minLength={8}
+                  value={resetNewPwd}
+                  onChange={(e) => setResetNewPwd(e.target.value)}
+                  placeholder="New password (min 8 chars)"
                   className={adminInputCls}
                 />
-              </div>
-
-              <button
-                type="submit"
-                disabled={loginBusy}
-                className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-[10px] bg-brand px-5 text-[14.5px] font-semibold text-navy transition-colors hover:bg-[#47DEF2] disabled:opacity-55"
-              >
-                <span>{loginBusy ? 'Signing In...' : 'Open Dashboard ↗'}</span>
-              </button>
-            </form>
+                <button
+                  type="submit"
+                  disabled={loginBusy}
+                  className="inline-flex min-h-[46px] w-full items-center justify-center rounded-[10px] bg-brand px-5 text-[14.5px] font-semibold text-navy hover:bg-[#47DEF2] disabled:opacity-55"
+                >
+                  {loginBusy ? 'Resetting...' : 'Reset Password'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLoginStep('login')}
+                  className="w-full text-center text-[13px] text-secondary hover:text-foreground"
+                >
+                  ← Back to sign in
+                </button>
+              </form>
+            )}
           </div>
         </div>
       </>
@@ -511,6 +733,8 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
               <Outlet
                 context={{
                   token,
+                  setSessionToken: setToken,
+                  clearSession,
                   admin,
                   overview,
                   refreshData,

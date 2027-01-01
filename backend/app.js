@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { env } from './config/env.js'
+import { getDynamicSitemap } from './controllers/blogController.js'
 import { errorHandler } from './middleware/errorHandler.js'
 import apiRoutes from './routes/index.js'
 
@@ -38,9 +39,15 @@ app.use(
   }),
 )
 
-// Apply larger JSON body parser specifically for authenticated media uploads; keep 20kb strict default elsewhere
-app.use('/api/admin/upload', express.json({ limit: '8mb' }))
-app.use(express.json({ limit: '20kb' }))
+// Apply larger JSON body parsers for authenticated uploads & rich content; keep strict default elsewhere
+app.use('/api/admin/upload', express.json({ limit: '10mb' }))
+app.use('/api/admin/media', express.json({ limit: '10mb' }))
+app.use('/api/admin/blogs', express.json({ limit: '1mb' }))
+app.use('/api/admin/site-config', express.json({ limit: '1mb' }))
+app.use(express.json({ limit: '50kb' }))
+
+// Dynamic XML sitemap reflecting all live published blogs, projects, and services
+app.get('/sitemap.xml', getDynamicSitemap)
 
 // MVC API routes
 app.use('/api', apiRoutes)

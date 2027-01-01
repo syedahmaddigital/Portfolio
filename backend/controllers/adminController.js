@@ -163,8 +163,12 @@ function serializeBlogPost(b) {
     excerpt: b.excerpt || '',
     content: b.content || '',
     coverImage: b.coverImage || '',
+    ogImage: b.ogImage || '',
     authorName: b.authorName || 'Syed Ahmad Mohayyudin',
     readingTime: b.readingTime || '5 min read',
+    seoTitle: b.seoTitle || '',
+    seoDescription: b.seoDescription || '',
+    canonicalUrl: b.canonicalUrl || '',
     status: b.status || 'draft',
     publishedAt: b.publishedAt,
     createdAt: b.createdAt,
@@ -822,8 +826,12 @@ export async function createAdminBlog(req, res, next) {
       excerpt: String(body.excerpt || '').trim(),
       content: String(body.content || '').trim(),
       coverImage: String(body.coverImage || '').trim(),
+      ogImage: String(body.ogImage || '').trim(),
       authorName: String(body.authorName || req.admin?.name || 'Syed Ahmad Mohayyudin').trim(),
       readingTime: String(body.readingTime || '5 min read').trim(),
+      seoTitle: String(body.seoTitle || '').trim(),
+      seoDescription: String(body.seoDescription || '').trim(),
+      canonicalUrl: String(body.canonicalUrl || '').trim(),
       status,
       publishedAt: status === 'published' ? new Date() : null,
     })
@@ -855,11 +863,17 @@ export async function updateAdminBlog(req, res, next) {
     const body = req.body ?? {}
     const update = {}
     if (body.title !== undefined) update.title = String(body.title).trim()
+    if (body.slug !== undefined && String(body.slug).trim()) update.slug = toSlug(body.slug)
     if (body.category !== undefined) update.category = String(body.category).trim()
     if (body.excerpt !== undefined) update.excerpt = String(body.excerpt).trim()
     if (body.content !== undefined) update.content = String(body.content).trim()
     if (body.coverImage !== undefined) update.coverImage = String(body.coverImage).trim()
+    if (body.ogImage !== undefined) update.ogImage = String(body.ogImage).trim()
+    if (body.authorName !== undefined) update.authorName = String(body.authorName).trim()
     if (body.readingTime !== undefined) update.readingTime = String(body.readingTime).trim()
+    if (body.seoTitle !== undefined) update.seoTitle = String(body.seoTitle).trim()
+    if (body.seoDescription !== undefined) update.seoDescription = String(body.seoDescription).trim()
+    if (body.canonicalUrl !== undefined) update.canonicalUrl = String(body.canonicalUrl).trim()
     if (body.status !== undefined && ['draft', 'published'].includes(body.status)) {
       update.status = body.status
       if (body.status === 'published') update.publishedAt = new Date()

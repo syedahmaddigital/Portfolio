@@ -83,7 +83,7 @@ export function Process({ onRequestQuote }) {
   )
 }
 
-export function About({ founder }) {
+export function About({ founder, homepageConfig }) {
   return (
     <section
       id="about"
@@ -91,7 +91,7 @@ export function About({ founder }) {
       className="cv-auto pe relative border-t border-line bg-[#0C1526] px-4 py-12 sm:px-6 sm:py-20 md:py-24 lg:px-8 lg:py-28 [html[data-theme='light']_&]:bg-offwhite"
     >
       <div className="mx-auto w-full max-w-7xl">
-        <AboutStudio founder={founder} />
+        <AboutStudio founder={founder} homepageConfig={homepageConfig} />
       </div>
     </section>
   )

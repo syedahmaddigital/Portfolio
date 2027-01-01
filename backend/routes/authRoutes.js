@@ -1,8 +1,11 @@
 import { Router } from 'express'
 import {
+  completePasswordReset,
   getAdminProfile,
   loginAdmin,
+  requestPasswordReset,
   updateAdminPassword,
+  verifyAdmin2FA,
 } from '../controllers/authController.js'
 import { requireAdminAuth } from '../middleware/authMiddleware.js'
 import { createRateLimiter } from '../middleware/rateLimit.js'
@@ -11,11 +14,14 @@ const router = Router()
 
 const loginRateLimiter = createRateLimiter({
   windowMs: 15 * 60_000,
-  maxRequests: 10,
+  maxRequests: 15,
   message: 'Too many login attempts. Please wait 15 minutes and try again.',
 })
 
 router.post('/login', loginRateLimiter, loginAdmin)
+router.post('/login/2fa', loginRateLimiter, verifyAdmin2FA)
+router.post('/forgot-password', loginRateLimiter, requestPasswordReset)
+router.post('/reset-password', loginRateLimiter, completePasswordReset)
 router.get('/me', requireAdminAuth, getAdminProfile)
 router.patch('/password', requireAdminAuth, updateAdminPassword)
 

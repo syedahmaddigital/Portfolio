@@ -495,13 +495,15 @@ const rawTemplate = await readFile(path.join(distDir, 'index.html'), 'utf8')
 // while staying strictly excluded from sitemap.xml and search indexing.
 const adminShellRoutes = [
   { path: '/admin', title: 'Admin Dashboard | Syed Ahmad Digital' },
+  { path: '/admin/homepage', title: 'Admin — Homepage | Syed Ahmad Digital' },
   { path: '/admin/inquiries', title: 'Admin — Inquiries | Syed Ahmad Digital' },
   { path: '/admin/projects', title: 'Admin — Projects | Syed Ahmad Digital' },
   { path: '/admin/services', title: 'Admin — Services | Syed Ahmad Digital' },
   { path: '/admin/team', title: 'Admin — Team Members | Syed Ahmad Digital' },
-  { path: '/admin/blogs', title: 'Admin — Blogs | Syed Ahmad Digital' },
-  { path: '/admin/media', title: 'Admin — Media | Syed Ahmad Digital' },
-  { path: '/admin/settings', title: 'Admin — Settings | Syed Ahmad Digital' },
+  { path: '/admin/blogs', title: 'Admin — Blogs & SEO | Syed Ahmad Digital' },
+  { path: '/admin/media', title: 'Admin — Media Library | Syed Ahmad Digital' },
+  { path: '/admin/settings', title: 'Admin — Website Settings | Syed Ahmad Digital' },
+  { path: '/admin/security', title: 'Admin — Security | Syed Ahmad Digital' },
 ]
 
 function renderAdminShell(template, adminRoute) {
