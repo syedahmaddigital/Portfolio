@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 
-const SHOWCASE_PROJECTS = [
+const SHOWCASE_FALLBACK = [
   {
     id: 'laila-shamsi',
     slug: 'laila-shamsi',
@@ -81,22 +81,44 @@ function ProjectSurfaceLink({ project, className, style, ariaLabel, children }) 
   )
 }
 
-export default function HeroShowcaseRail() {
+export default function HeroShowcaseRail({ projects = [] }) {
   const [index, setIndex] = useState(0)
   const [offset, setOffset] = useState({ x: 0, y: 0 })
   const [loadedMap, setLoadedMap] = useState({})
   const stageRef = useRef(null)
 
-  const active = SHOWCASE_PROJECTS[index]
-  const total = SHOWCASE_PROJECTS.length
+  const slides = useMemo(() => {
+    const valid = (projects || []).filter((p) => p && (p.desktopImage || p.coverImage))
+    const heroFlagged = valid.filter((p) => p.showInHeroSlider)
+    const source = heroFlagged.length > 0 ? heroFlagged : valid.slice(0, 3)
+    if (!source.length) return SHOWCASE_FALLBACK
+
+    return source.map((p) => ({
+      id: p.id || p._id || p.slug,
+      slug: p.slug || p._id,
+      name: p.title,
+      category: p.industry || p.category || 'Portfolio Project',
+      desktopImage: p.desktopImage || p.coverImage,
+      desktopSrcSet: p.coverSrcSet,
+      mobileImage: p.mobileImage || null,
+      mobileSrcSet: p.mobileSrcSet,
+      live: p.live && p.live.startsWith('http') ? p.live : null,
+    }))
+  }, [projects])
+
+  const total = slides.length
+  const safeIndex = total > 0 ? index % total : 0
+  const active = slides[safeIndex]
 
   // Warm secondary slide images quietly after idle so switching never displays an empty frame
   useEffect(() => {
     if (typeof window === 'undefined') return undefined
     const warm = () => {
-      SHOWCASE_PROJECTS.slice(1).forEach((proj) => {
-        const dImg = new Image()
-        dImg.src = proj.desktopImage
+      slides.slice(1).forEach((proj) => {
+        if (proj.desktopImage) {
+          const dImg = new Image()
+          dImg.src = proj.desktopImage
+        }
         if (proj.mobileImage) {
           const mImg = new Image()
           mImg.src = proj.mobileImage
@@ -105,7 +127,7 @@ export default function HeroShowcaseRail() {
     }
     const id = window.setTimeout(warm, 900)
     return () => window.clearTimeout(id)
-  }, [])
+  }, [slides])
 
   const prev = () => setIndex((i) => (i - 1 + total) % total)
   const next = () => setIndex((i) => (i + 1) % total)
@@ -131,7 +153,7 @@ export default function HeroShowcaseRail() {
 
   const desktopKey = `d-${active.id}`
   const mobileKey = `m-${active.id}`
-  const counterLabel = `${String(index + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`
+  const counterLabel = `${String(safeIndex + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`
 
   return (
     <div
@@ -193,7 +215,7 @@ export default function HeroShowcaseRail() {
               alt={`${active.name} desktop interface`}
               width="1280"
               height="800"
-              fetchPriority={index === 0 ? 'high' : 'auto'}
+              fetchPriority={safeIndex === 0 ? 'high' : 'auto'}
               decoding="async"
               onLoad={() => markLoaded(desktopKey)}
               className="relative z-10 h-full w-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.02]"

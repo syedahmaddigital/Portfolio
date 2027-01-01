@@ -71,7 +71,7 @@ const ROUTE_TITLES = {
   '/admin/projects': 'Projects',
   '/admin/team': 'Team Members',
   '/admin/blogs': 'Blogs',
-  '/admin/media': 'Media (Cloudinary)',
+  '/admin/media': 'Media Library',
   '/admin/settings': 'Settings',
 }
 
@@ -195,7 +195,8 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
   }
 
   const stats = overview?.stats || {}
-  const pageTitle = ROUTE_TITLES[pathname] || 'Overview'
+  const normalizedPath = pathname.replace(/\/+$/, '') || '/admin'
+  const pageTitle = ROUTE_TITLES[normalizedPath] || 'Overview'
 
   const navItems = [
     { id: 'overview', to: '/admin', label: 'Overview', end: true },
@@ -203,7 +204,7 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
     { id: 'projects', to: '/admin/projects', label: 'Projects', badge: stats.projectsCount || 0 },
     { id: 'team', to: '/admin/team', label: 'Team Members', badge: stats.teamCount || 0 },
     { id: 'blogs', to: '/admin/blogs', label: 'Blogs', badge: stats.publishedBlogsCount || 0 },
-    { id: 'media', to: '/admin/media', label: 'Media (Cloudinary)' },
+    { id: 'media', to: '/admin/media', label: 'Media Library' },
     { id: 'settings', to: '/admin/settings', label: 'Settings' },
   ]
 
@@ -235,7 +236,7 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
                 Sign in to Dashboard
               </h1>
               <p className="text-[14px] text-secondary">
-                Manage projects, team members, blogs, client inquiries and Cloudinary media.
+                Manage projects, team members, blogs, client inquiries and media library.
               </p>
             </div>
 
@@ -390,7 +391,7 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
                     overview?.system?.db === 'connected' ? 'bg-emerald-400' : 'bg-amber-400'
                   }`}
                 />
-                <span>MongoDB Atlas</span>
+                <span>Database</span>
               </span>
               <span className="font-semibold text-foreground">
                 {overview?.system?.db === 'connected' ? 'Live' : 'Syncing'}

@@ -11,7 +11,7 @@ export default function HomePage({ projects, onRequestQuote }) {
         path="/"
         description={DEFAULT_HOME_DESCRIPTION}
       />
-      <Hero />
+      <Hero projects={projects} />
       <Portfolio projects={projects} onRequestQuote={onRequestQuote} />
       <Suspense fallback={<div className="min-h-[600px]" aria-hidden="true" />}>
         <HomeBelowFold onRequestQuote={onRequestQuote} />

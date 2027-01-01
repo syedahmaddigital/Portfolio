@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { fetchProjectBySlug } from '../api.js'
 import { RevealFrame } from '../components/PortfolioShowcase.jsx'
 import CtaSection from '../components/ui/CtaSection.jsx'
 import PageHeader from '../components/ui/PageHeader.jsx'
@@ -31,12 +32,20 @@ function DiagonalArrow({ className = 'h-4 w-4' }) {
   )
 }
 
+function toCatSlug(label) {
+  return String(label || '')
+    .toLowerCase()
+    .replace(/&/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+}
+
 function matchesCategory(item, categorySlug) {
   if (!categorySlug || categorySlug === 'all') return true
-  if (Array.isArray(item.categories)) {
-    return item.categories.includes(categorySlug)
+  if (Array.isArray(item.categories) && item.categories.includes(categorySlug)) {
+    return true
   }
-  return false
+  return toCatSlug(item.category) === categorySlug
 }
 
 export function WorkPage({ projects = fallbackProjects }) {
@@ -47,13 +56,21 @@ export function WorkPage({ projects = fallbackProjects }) {
   // Combine verified builds and clearly distinguished concepts for category availability checks
   const allItems = useMemo(() => [...projects, ...studioShowcaseItems], [projects])
 
-  // Concise filter bar tailored to the currently published portfolio (avoids 9 sparse buttons)
+  // Dynamic category filter bar showing only categories that have published projects
   const availableCategories = useMemo(() => {
-    const coreOrder = ['all', 'websites', 'e-commerce', 'full-stack-applications']
-    return coreOrder
-      .map((slug) => portfolioFilterCategories.find((c) => c.slug === slug))
-      .filter(Boolean)
-      .filter((cat) => cat.slug === 'all' || allItems.some((item) => matchesCategory(item, cat.slug)))
+    const known = portfolioFilterCategories.filter(
+      (cat) => cat.slug === 'all' || allItems.some((item) => matchesCategory(item, cat.slug)),
+    )
+    const knownSlugs = new Set(known.map((c) => c.slug))
+    const extras = []
+    allItems.forEach((item) => {
+      const slug = toCatSlug(item.category)
+      if (slug && !knownSlugs.has(slug)) {
+        knownSlugs.add(slug)
+        extras.push({ slug, label: item.category })
+      }
+    })
+    return [...known, ...extras]
   }, [allItems])
 
   const activeCategoryMeta =
@@ -188,17 +205,23 @@ export function WorkPage({ projects = fallbackProjects }) {
                           className="block w-full overflow-hidden rounded-[14px] bg-navy focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand sm:rounded-[16px]"
                         >
                           <div className="relative aspect-[16/10] w-full overflow-hidden">
-                            <img
-                              src={item.coverImage}
-                              srcSet={item.coverSrcSet}
-                              sizes="(max-width: 768px) 92vw, (max-width: 1024px) 46vw, 31vw"
-                              alt={`${item.title} (${item.category})`}
-                              loading={idx < 3 ? 'eager' : 'lazy'}
-                              decoding="async"
-                              width="1280"
-                              height="800"
-                              className="h-full w-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-[1.035]"
-                            />
+                            {item.desktopImage || item.coverImage ? (
+                              <img
+                                src={item.desktopImage || item.coverImage}
+                                srcSet={item.coverSrcSet}
+                                sizes="(max-width: 768px) 92vw, (max-width: 1024px) 46vw, 31vw"
+                                alt={`${item.title} (${item.category})`}
+                                loading={idx < 3 ? 'eager' : 'lazy'}
+                                decoding="async"
+                                width="1280"
+                                height="800"
+                                className="h-full w-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-[1.035]"
+                              />
+                            ) : (
+                              <div className="grid h-full w-full place-content-center bg-surface text-sm text-secondary">
+                                Preview coming soon
+                              </div>
+                            )}
                           </div>
                         </Link>
 
@@ -333,17 +356,62 @@ export function WorkPage({ projects = fallbackProjects }) {
 
 export function ProjectDetailPage({ projects = fallbackProjects }) {
   const { slug } = useParams()
+  const [fetchedRecord, setFetchedRecord] = useState({ slug: '', project: null, done: false })
+
   const allItems = [...projects, ...studioShowcaseItems]
-  const project = allItems.find(
+  const localMatch = allItems.find(
     (p) =>
       p.slug === slug ||
       p._id === slug ||
       (Array.isArray(p.legacySlugs) && p.legacySlugs.includes(slug)),
   )
 
+  useEffect(() => {
+    if (localMatch || !slug) return undefined
+    let alive = true
+    fetchProjectBySlug(slug, fallbackProjects).then((found) => {
+      if (!alive) return
+      setFetchedRecord({ slug, project: found, done: true })
+    })
+    return () => {
+      alive = false
+    }
+  }, [localMatch, slug])
+
+  const project =
+    localMatch || (fetchedRecord.slug === slug ? fetchedRecord.project : null)
+
+  if (!project && fetchedRecord.slug !== slug) {
+    return (
+      <div
+        role="status"
+        aria-label="Loading project"
+        className="min-h-[65vh] bg-canvas px-5 pt-[124px] pb-20 sm:px-6 lg:px-8"
+      >
+        <div className="mx-auto w-full max-w-7xl space-y-4">
+          <div className="h-4 w-32 rounded bg-surface" />
+          <div className="h-11 w-2/3 max-w-xl rounded bg-surface" />
+          <div className="h-5 w-1/2 max-w-md rounded bg-surface" />
+        </div>
+      </div>
+    )
+  }
+
   if (!project) return <NotFoundPage />
 
   const hasLiveUrl = Boolean(project.live && project.live.startsWith('http'))
+  const desktopSrc = project.desktopImage || project.coverImage || ''
+  const galleryImages = Array.isArray(project.gallery)
+    ? project.gallery.filter((url) => url && url !== desktopSrc)
+    : []
+  const techList =
+    Array.isArray(project.technologies) && project.technologies.length
+      ? project.technologies
+      : Array.isArray(project.techStack) && project.techStack.length
+        ? project.techStack
+        : Array.isArray(project.tags)
+          ? project.tags
+          : []
   const relatedProjects = projects
     .filter((p) => (p.slug || p._id) !== (project.slug || project._id))
     .slice(0, 2)
@@ -351,9 +419,14 @@ export function ProjectDetailPage({ projects = fallbackProjects }) {
   return (
     <>
       <SEO
-        title={`${project.title} | Portfolio`}
+        title={project.seoTitle || `${project.title} | Portfolio`}
         path={`/work/${project.slug || project._id}`}
-        description={project.shortDescription || project.workSummary || project.goal}
+        description={
+          project.seoDescription ||
+          project.shortDescription ||
+          project.workSummary ||
+          project.goal
+        }
         jsonLd={{
           '@context': 'https://schema.org',
           '@type': 'BreadcrumbList',
@@ -415,14 +488,22 @@ export function ProjectDetailPage({ projects = fallbackProjects }) {
 
       <section className="bg-[#0C1526] px-4 py-12 sm:px-6 sm:py-20 lg:px-8 lg:py-24 [html[data-theme='light']_&]:bg-offwhite">
         <div className="mx-auto w-full max-w-7xl space-y-14">
-          {/* Structured Metadata Strip: Industry, Project Type, Category, Year */}
+          {/* Structured Metadata Strip: Client, Industry, Project Type, Completion */}
           <dl className="grid grid-cols-2 gap-6 border-b border-line pb-8 sm:grid-cols-4">
+            <div>
+              <dt className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-secondary">
+                Client
+              </dt>
+              <dd className="mt-1.5 text-[14.5px] font-medium text-foreground">
+                {project.clientName || project.title}
+              </dd>
+            </div>
             <div>
               <dt className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-secondary">
                 Industry
               </dt>
               <dd className="mt-1.5 text-[14.5px] font-medium text-foreground">
-                {project.industry}
+                {project.industry || project.category}
               </dd>
             </div>
             <div>
@@ -430,23 +511,15 @@ export function ProjectDetailPage({ projects = fallbackProjects }) {
                 Project Type
               </dt>
               <dd className="mt-1.5 text-[14.5px] font-medium text-accent-text">
-                {project.projectType || 'Client Work'}
+                {project.projectType || 'Client'}
               </dd>
             </div>
             <div>
               <dt className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-secondary">
-                Category
-              </dt>
-              <dd className="mt-1.5 text-[14.5px] font-medium text-foreground">
-                {project.category}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-secondary">
-                Year
+                Completed
               </dt>
               <dd className="mt-1.5 text-[14.5px] font-medium tabular-nums text-foreground">
-                {project.year || '2026'}
+                {project.completionDate || project.year || '2026'}
               </dd>
             </div>
           </dl>
@@ -459,13 +532,13 @@ export function ProjectDetailPage({ projects = fallbackProjects }) {
           )}
 
           {/* Desktop & Mobile Screenshots */}
-          {project.coverImage && (
+          {desktopSrc && (
             <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
               <div className={project.mobileImage ? 'lg:col-span-9' : 'lg:col-span-12'}>
                 <figure>
                   <div className="overflow-hidden rounded-[16px] border border-line bg-navy">
                     <img
-                      src={project.coverImage}
+                      src={desktopSrc}
                       alt={`${project.title} desktop interface`}
                       width="1280"
                       height="800"
@@ -500,15 +573,15 @@ export function ProjectDetailPage({ projects = fallbackProjects }) {
             </div>
           )}
 
-          {/* Case Study Editorial Narrative: Overview, Challenge, Solution, Features, Stack & Verified Outcomes */}
+          {/* Case Study Editorial Narrative: Overview, Challenge, Solution, Results, Features & Stack */}
           <div className="grid grid-cols-1 gap-12 border-t border-line pt-12 lg:grid-cols-12 lg:gap-16">
             <div className="space-y-10 lg:col-span-7">
               <div>
                 <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-accent-text">
                   Project Overview
                 </h2>
-                <p className="mt-3 text-[16px] leading-[1.72] text-secondary">
-                  {project.goal}
+                <p className="mt-3 whitespace-pre-line text-[16px] leading-[1.72] text-secondary">
+                  {project.fullDescription || project.goal || project.shortDescription}
                 </p>
               </div>
 
@@ -517,7 +590,7 @@ export function ProjectDetailPage({ projects = fallbackProjects }) {
                   <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-accent-text">
                     Client Challenge &amp; Objective
                   </h2>
-                  <p className="mt-3 text-[15.5px] leading-[1.7] text-secondary">
+                  <p className="mt-3 whitespace-pre-line text-[15.5px] leading-[1.7] text-secondary">
                     {project.challenge}
                   </p>
                 </div>
@@ -528,31 +601,38 @@ export function ProjectDetailPage({ projects = fallbackProjects }) {
                   <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-accent-text">
                     Our Solution
                   </h2>
-                  <p className="mt-3 text-[15.5px] leading-[1.7] text-secondary">
+                  <p className="mt-3 whitespace-pre-line text-[15.5px] leading-[1.7] text-secondary">
                     {project.solution}
                   </p>
                 </div>
               )}
 
-              {project.verifiedOutcomes?.length > 0 && (
+              {(project.result || project.verifiedOutcomes?.length > 0) && (
                 <div className="border-t border-line pt-8">
                   <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-accent-text">
-                    Verified Outcomes
+                    Project Results
                   </h2>
-                  <ul className="mt-4 space-y-3">
-                    {project.verifiedOutcomes.map((outcome) => (
-                      <li
-                        key={outcome}
-                        className="flex items-start gap-3 text-[15px] leading-[1.65] text-foreground"
-                      >
-                        <span
-                          className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-brand"
-                          aria-hidden="true"
-                        />
-                        <span>{outcome}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  {project.result && (
+                    <p className="mt-3 whitespace-pre-line text-[15.5px] leading-[1.7] text-foreground">
+                      {project.result}
+                    </p>
+                  )}
+                  {project.verifiedOutcomes?.length > 0 && (
+                    <ul className="mt-4 space-y-3">
+                      {project.verifiedOutcomes.map((outcome) => (
+                        <li
+                          key={outcome}
+                          className="flex items-start gap-3 text-[15px] leading-[1.65] text-foreground"
+                        >
+                          <span
+                            className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-brand"
+                            aria-hidden="true"
+                          />
+                          <span>{outcome}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               )}
             </div>
@@ -579,20 +659,49 @@ export function ProjectDetailPage({ projects = fallbackProjects }) {
                 </div>
               )}
 
-              {project.techStack?.length > 0 && (
+              {techList.length > 0 && (
                 <div>
                   <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-accent-text">
-                    Technology Stack
+                    Technologies Used
                   </h2>
-                  <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-2 border-y border-line py-4 text-[14px] font-medium text-foreground">
-                    {project.techStack.map((tech) => (
-                      <li key={tech}>{tech}</li>
+                  <ul className="mt-4 flex flex-wrap gap-2 border-y border-line py-4 text-[13.5px] font-medium text-foreground">
+                    {techList.map((tech) => (
+                      <li
+                        key={tech}
+                        className="rounded-md border border-line bg-surface px-2.5 py-1"
+                      >
+                        {tech}
+                      </li>
                     ))}
                   </ul>
                 </div>
               )}
             </div>
           </div>
+
+          {/* Multiple Gallery Images */}
+          {galleryImages.length > 0 && (
+            <div className="border-t border-line pt-12">
+              <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-accent-text">
+                Project Gallery
+              </h2>
+              <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2">
+                {galleryImages.map((imgUrl, idx) => (
+                  <div
+                    key={`${imgUrl}-${idx}`}
+                    className="overflow-hidden rounded-[14px] border border-line bg-navy"
+                  >
+                    <img
+                      src={imgUrl}
+                      alt={`${project.title} gallery preview ${idx + 1}`}
+                      loading="lazy"
+                      className="aspect-[16/10] w-full object-cover"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </section>
 

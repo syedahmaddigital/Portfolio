@@ -41,7 +41,7 @@ function MonthlyInquiriesGraph({ data = [] }) {
             Monthly Inquiries Graph
           </h2>
           <p className="mt-0.5 text-[13px] text-secondary">
-            Last 6 months of client inquiries recorded in MongoDB Atlas
+            Last 6 months of client inquiries
           </p>
         </div>
         <span className="rounded-md border border-line bg-canvas px-2.5 py-1 text-[12px] font-semibold tabular-nums text-accent-text">

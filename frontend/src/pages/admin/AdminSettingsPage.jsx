@@ -31,7 +31,7 @@ export default function AdminSettingsPage() {
       })
       setPwdForm({ currentPassword: '', newPassword: '', confirmPassword: '' })
       await refreshData()
-      notify('ok', 'Admin password updated securely in MongoDB Atlas.')
+      notify('ok', 'Admin password updated securely.')
     } catch (err) {
       notify('error', err.message || 'Could not update password.')
     } finally {
@@ -59,15 +59,15 @@ export default function AdminSettingsPage() {
             <dd className="mt-0.5 text-foreground">{formatAdminDate(admin?.lastLoginAt)}</dd>
           </div>
           <div className="py-3">
-            <dt className="text-[12px] uppercase tracking-wider text-secondary">MongoDB Atlas</dt>
+            <dt className="text-[12px] uppercase tracking-wider text-secondary">Database</dt>
             <dd className="mt-0.5 font-semibold text-accent-text">
-              {overview?.system?.db || 'connected'} ({overview?.system?.database || 'syed_ahmad_digital'})
+              {overview?.system?.db === 'connected' ? 'Connected' : 'Offline'}
             </dd>
           </div>
           <div className="py-3">
-            <dt className="text-[12px] uppercase tracking-wider text-secondary">Cloudinary</dt>
+            <dt className="text-[12px] uppercase tracking-wider text-secondary">Media Storage</dt>
             <dd className="mt-0.5 font-semibold text-foreground">
-              {overview?.system?.cloudinary === 'configured' ? 'Configured' : 'Not Configured'}
+              {overview?.system?.cloudinary === 'configured' ? 'Ready' : 'Not Configured'}
             </dd>
           </div>
         </dl>
@@ -82,7 +82,7 @@ export default function AdminSettingsPage() {
             Update Admin Password
           </h2>
           <p className="mt-1 text-[13.5px] text-secondary">
-            Passwords are salted and hashed with scrypt before saving to MongoDB Atlas.
+            Passwords are securely salted and hashed before saving.
           </p>
         </div>
 

@@ -21,16 +21,102 @@ function authHeaders(token, json = false) {
   }
 }
 
-/* Fetches projects from the live API when configured; falls back cleanly to bundled live projects. */
-export async function fetchProjects(fallback) {
-  if (!API) return fallback
+function toCategorySlug(label) {
+  return String(label || '')
+    .toLowerCase()
+    .replace(/&/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+}
+
+export function mergeLiveProjectWithFallback(item, fallbackList = []) {
+  if (!item) return null
+  const match = fallbackList.find(
+    (fb) =>
+      fb.slug === item.slug ||
+      (Array.isArray(fb.legacySlugs) && fb.legacySlugs.includes(item.slug)),
+  )
+  const desktopImage = item.desktopImage || item.coverImage || match?.coverImage || ''
+  const isCustomDesktop = Boolean(match?.coverImage && desktopImage && desktopImage !== match.coverImage)
+  const technologies =
+    Array.isArray(item.technologies) && item.technologies.length
+      ? item.technologies
+      : Array.isArray(item.tags) && item.tags.length
+        ? item.tags
+        : match?.techStack || []
+
+  const categorySlug = toCategorySlug(item.category)
+  const categories =
+    Array.isArray(item.categories) && item.categories.length
+      ? item.categories
+      : Array.from(new Set([categorySlug, ...(match?.categories || [])].filter(Boolean)))
+
+  return {
+    ...(match || {}),
+    ...item,
+    _id: item._id || item.id || match?._id || item.slug,
+    id: item.id || item._id || match?._id || item.slug,
+    coverImage: desktopImage,
+    desktopImage,
+    coverSrcSet: isCustomDesktop ? undefined : match?.coverSrcSet,
+    featuredImage: isCustomDesktop ? desktopImage : match?.featuredImage,
+    mobileImage: item.mobileImage || match?.mobileImage || '',
+    mobileSrcSet: item.mobileImage && item.mobileImage !== match?.mobileImage ? undefined : match?.mobileSrcSet,
+    gallery: Array.isArray(item.gallery) ? item.gallery.filter(Boolean) : [],
+    technologies,
+    techStack: technologies,
+    tags: technologies,
+    categories,
+    deliverables: Array.isArray(item.deliverables) ? item.deliverables : match?.deliverables || [],
+    features:
+      Array.isArray(item.deliverables) && item.deliverables.length
+        ? item.deliverables
+        : match?.features || [],
+    goal: item.fullDescription || item.workSummary || item.shortDescription || item.goal || match?.goal || '',
+    shortDescription: item.shortDescription || item.workSummary || item.goal || match?.shortDescription || '',
+    fullDescription: item.fullDescription || item.workSummary || match?.fullDescription || '',
+    challenge: item.challenge || match?.challenge || '',
+    solution: item.solution || match?.solution || '',
+    result: item.result || match?.result || '',
+    live: item.live !== undefined ? item.live : match?.live || '',
+    featured: item.featured !== undefined ? Boolean(item.featured) : Boolean(match?.featured),
+    showInHeroSlider:
+      item.showInHeroSlider !== undefined ? Boolean(item.showInHeroSlider) : Boolean(match?.showInHeroSlider),
+  }
+}
+
+/* Fetches live published projects from the backend API; falls back cleanly to bundled projects when offline. */
+export async function fetchProjects(fallback = []) {
   try {
-    const res = await fetch(`${API}/api/projects`, { headers: { Accept: 'application/json' } })
+    const res = await fetch(`${API}/api/projects`, {
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+    })
     if (!res.ok) return fallback
+    const contentType = res.headers.get('content-type') || ''
+    if (!contentType.includes('application/json')) return fallback
     const data = await res.json()
-    return Array.isArray(data) && data.length ? data : fallback
+    if (!Array.isArray(data) || data.length === 0) return fallback
+    return data.map((item) => mergeLiveProjectWithFallback(item, fallback)).filter(Boolean)
   } catch {
     return fallback
+  }
+}
+
+export async function fetchProjectBySlug(slug, fallback = []) {
+  if (!slug) return null
+  try {
+    const res = await fetch(`${API}/api/projects/${encodeURIComponent(slug)}`, {
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+    })
+    if (!res.ok) return null
+    const contentType = res.headers.get('content-type') || ''
+    if (!contentType.includes('application/json')) return null
+    const data = await res.json()
+    return mergeLiveProjectWithFallback(data, fallback)
+  } catch {
+    return null
   }
 }
 

@@ -86,6 +86,15 @@ export const adminProjectsApi = {
     })
   },
 
+  reorder(token, orderedIds) {
+    return requestJson(`${API}/api/admin/projects/reorder`, {
+      method: 'POST',
+      token,
+      body: { orderedIds },
+      fallbackError: 'Could not save project order.',
+    })
+  },
+
   remove(token, id) {
     return requestJson(`${API}/api/admin/projects/${encodeURIComponent(id)}`, {
       method: 'DELETE',
@@ -94,12 +103,16 @@ export const adminProjectsApi = {
     })
   },
 
-  uploadCover(token, fileDataUrl) {
+  uploadImage(token, fileDataUrl, folder = 'syed-ahmad-digital/projects') {
     return requestJson(`${API}/api/admin/upload`, {
       method: 'POST',
       token,
-      body: { file: fileDataUrl, folder: 'syed-ahmad-digital/projects' },
+      body: { file: fileDataUrl, folder },
       fallbackError: 'Image upload failed.',
     })
+  },
+
+  uploadCover(token, fileDataUrl) {
+    return this.uploadImage(token, fileDataUrl, 'syed-ahmad-digital/projects')
   },
 }

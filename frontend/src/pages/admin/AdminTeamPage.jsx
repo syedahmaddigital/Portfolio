@@ -70,9 +70,9 @@ export default function AdminTeamPage() {
       const res = await uploadAdminImage(token, { file: dataUrl, folder: 'syed-ahmad-digital/team' })
       setForm((prev) => ({ ...prev, photo: res.media.url }))
       setUploadedAssets((prev) => [res.media, ...prev])
-      notify('ok', 'Portrait uploaded to Cloudinary.')
+      notify('ok', 'Portrait photo uploaded.')
     } catch (err) {
-      notify('error', err.message || 'Cloudinary upload failed.')
+      notify('error', err.message || 'Image upload failed.')
     } finally {
       setUploadingPhoto(false)
     }
@@ -117,7 +117,7 @@ export default function AdminTeamPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-[14px] text-secondary">
-          Manage verified agency team members stored in MongoDB Atlas.
+          Manage verified agency team members.
         </p>
         <button
           type="button"
@@ -166,28 +166,42 @@ export default function AdminTeamPage() {
             </div>
 
             <div>
-              <label htmlFor="team-photo" className="mb-1 block text-[13px] font-medium text-foreground">
-                Portrait Photo URL (or Upload to Cloudinary)
-              </label>
-              <div className="flex gap-2">
-                <input
-                  id="team-photo"
-                  type="text"
-                  value={form.photo}
-                  onChange={(e) => setForm((f) => ({ ...f, photo: e.target.value }))}
-                  placeholder="https://res.cloudinary.com/..."
-                  className={adminInputCls}
-                />
-                <label className="inline-flex h-[44px] shrink-0 cursor-pointer items-center justify-center rounded-[10px] border border-line-strong px-3 text-[13px] font-semibold text-accent-text hover:bg-canvas">
-                  <span>{uploadingPhoto ? 'Uploading...' : 'Upload'}</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    disabled={uploadingPhoto}
-                    onChange={handlePhotoUpload}
-                    className="sr-only"
+              <span className="mb-1 block text-[13px] font-medium text-foreground">
+                Portrait Photo
+              </span>
+              <div className="flex items-center gap-3 rounded-[10px] border border-line-strong bg-canvas p-2.5">
+                {form.photo ? (
+                  <img
+                    src={form.photo}
+                    alt="Portrait preview"
+                    className="h-12 w-12 shrink-0 rounded-[8px] border border-line object-cover object-top"
                   />
-                </label>
+                ) : (
+                  <div className="grid h-12 w-12 shrink-0 place-content-center rounded-[8px] border border-dashed border-line-strong bg-surface text-[11px] text-secondary">
+                    Photo
+                  </div>
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex h-[36px] cursor-pointer items-center justify-center rounded-[8px] bg-brand px-3 text-[12.5px] font-semibold text-navy hover:bg-[#47DEF2]">
+                    <span>{uploadingPhoto ? 'Uploading...' : form.photo ? 'Change Photo' : 'Upload Photo'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={uploadingPhoto}
+                      onChange={handlePhotoUpload}
+                      className="sr-only"
+                    />
+                  </label>
+                  {form.photo && (
+                    <button
+                      type="button"
+                      onClick={() => setForm((f) => ({ ...f, photo: '' }))}
+                      className="h-[36px] rounded-[8px] border border-line px-2.5 text-[12px] font-medium text-rose-400 hover:bg-rose-500/10"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 

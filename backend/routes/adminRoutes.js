@@ -17,6 +17,7 @@ import {
   deleteAdminProject,
   duplicateAdminProject,
   listAdminProjects,
+  reorderAdminProjects,
   updateAdminProject,
 } from '../controllers/adminProjectController.js'
 import { requireAdminAuth } from '../middleware/authMiddleware.js'
@@ -35,6 +36,7 @@ router.delete('/messages/:id', deleteAdminMessage)
 router.get('/projects', listAdminProjects)
 router.post('/projects', createAdminProject)
 router.post('/projects/bulk', bulkUpdateAdminProjects)
+router.post('/projects/reorder', reorderAdminProjects)
 router.post('/projects/:id/duplicate', duplicateAdminProject)
 router.put('/projects/:id', updateAdminProject)
 router.patch('/projects/:id', updateAdminProject)

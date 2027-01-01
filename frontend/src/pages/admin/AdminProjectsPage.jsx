@@ -20,19 +20,37 @@ const EMPTY_FORM = {
   slug: '',
   category: 'Websites',
   industry: '',
-  projectType: 'Client Work',
+  projectType: 'Client',
   status: 'published',
+  completionDate: '',
   year: String(new Date().getFullYear()),
   coverImage: '',
+  desktopImage: '',
+  mobileImage: '',
+  gallery: [],
+  technologies: [],
   shortDescription: '',
-  goal: '',
+  fullDescription: '',
+  challenge: '',
+  solution: '',
   result: '',
-  live: '',
   deliverables: '',
-  tags: '',
+  live: '',
+  seoTitle: '',
+  seoDescription: '',
   featured: true,
   showInHeroSlider: false,
   order: 0,
+}
+
+function broadcastProjectsSync() {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem('sa-projects-sync', String(Date.now()))
+  } catch {
+    // Ignore storage quota / private mode restrictions
+  }
+  window.dispatchEvent(new Event('sa-projects-sync'))
 }
 
 const selectCls =
@@ -80,6 +98,51 @@ function GridIcon() {
       <rect x="2" y="9" width="5" height="5" rx="1" />
       <rect x="9" y="9" width="5" height="5" rx="1" />
     </svg>
+  )
+}
+
+function GripIcon() {
+  return (
+    <svg className="h-4 w-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+      <circle cx="5.5" cy="3.5" r="1.15" />
+      <circle cx="10.5" cy="3.5" r="1.15" />
+      <circle cx="5.5" cy="8" r="1.15" />
+      <circle cx="10.5" cy="8" r="1.15" />
+      <circle cx="5.5" cy="12.5" r="1.15" />
+      <circle cx="10.5" cy="12.5" r="1.15" />
+    </svg>
+  )
+}
+
+function PlacementSwitch({ checked, disabled, label, onToggle }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onToggle}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors disabled:opacity-45 ${
+        checked
+          ? 'border-brand/50 bg-brand/15 text-accent-text'
+          : 'border-line bg-canvas text-secondary hover:border-line-strong hover:text-foreground'
+      }`}
+    >
+      <span
+        aria-hidden="true"
+        className={`relative inline-flex h-3.5 w-6 shrink-0 items-center rounded-full transition-colors ${
+          checked ? 'bg-brand' : 'bg-line-strong'
+        }`}
+      >
+        <span
+          className={`inline-block h-2.5 w-2.5 rounded-full bg-navy transition-transform ${
+            checked ? 'translate-x-3' : 'translate-x-0.5'
+          }`}
+        />
+      </span>
+      <span>{label}</span>
+    </button>
   )
 }
 
@@ -135,7 +198,7 @@ export default function AdminProjectsPage() {
   const [limit, setLimit] = useState(10)
   const [viewMode, setViewMode] = useState('table')
 
-  // Data state (real MongoDB Atlas records)
+  // Live project records state
   const [loading, setLoading] = useState(true)
   const [fetchError, setFetchError] = useState('')
   const [projects, setProjects] = useState([])
@@ -143,17 +206,20 @@ export default function AdminProjectsPage() {
   const [facets, setFacets] = useState({ industries: [], categories: [], projectTypes: [] })
   const [pagination, setPagination] = useState({ page: 1, limit: 10, totalItems: 0, totalPages: 1 })
 
-  // Bulk selection state
+  // Bulk selection & drag-and-drop state
   const [selectedIds, setSelectedIds] = useState([])
   const [actionBusyId, setActionBusyId] = useState('')
   const [bulkBusy, setBulkBusy] = useState(false)
+  const [draggedId, setDraggedId] = useState('')
+  const [dragOverId, setDragOverId] = useState('')
+  const [reordering, setReordering] = useState(false)
 
   // Modals state
   const [formOpen, setFormOpen] = useState(() => searchParams.get('new') === '1')
   const [editingId, setEditingId] = useState('')
   const [form, setForm] = useState(EMPTY_FORM)
   const [formBusy, setFormBusy] = useState(false)
-  const [uploadingCover, setUploadingCover] = useState(false)
+  const [uploadingField, setUploadingField] = useState('')
   const [previewProject, setPreviewProject] = useState(null)
   const [confirmState, setConfirmState] = useState({
     open: false,
@@ -164,7 +230,6 @@ export default function AdminProjectsPage() {
     onConfirm: null,
   })
 
-  // Debounce search input slightly for crisp UX without hammering Atlas
   useEffect(() => {
     const id = window.setTimeout(() => {
       setSearchQuery(searchInput.trim())
@@ -207,7 +272,7 @@ export default function AdminProjectsPage() {
       })
       .catch((err) => {
         if (!alive) return
-        setFetchError(err.message || 'Could not load projects from MongoDB.')
+        setFetchError(err.message || 'Could not load projects.')
       })
       .finally(() => {
         if (alive) setLoading(false)
@@ -226,6 +291,9 @@ export default function AdminProjectsPage() {
       projectType !== 'all' ||
       sort !== 'order',
   )
+
+  const canReorder =
+    sort === 'order' && !hasActiveFilters && pagination.page === 1 && projects.length > 1
 
   const resetFilters = () => {
     setSearchInput('')
@@ -253,17 +321,79 @@ export default function AdminProjectsPage() {
     projects.length > 0 && projects.every((p) => selectedIds.includes(p.id))
 
   const toggleSelectAll = () => {
-    if (allVisibleSelected) {
-      setSelectedIds([])
-    } else {
-      setSelectedIds(projects.map((p) => p.id))
-    }
+    if (allVisibleSelected) setSelectedIds([])
+    else setSelectedIds(projects.map((p) => p.id))
   }
 
   const toggleSelectOne = (id) => {
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
     )
+  }
+
+  // Drag & Drop + Button Reordering
+  const persistOrder = async (nextList, prevList) => {
+    setProjects(nextList)
+    setReordering(true)
+    try {
+      await adminProjectsApi.reorder(
+        token,
+        nextList.map((item) => item.id),
+      )
+      broadcastProjectsSync()
+      notify('ok', 'Project display order saved.')
+      refreshData()
+    } catch (err) {
+      setProjects(prevList)
+      notify('error', err.message || 'Could not save display order.')
+    } finally {
+      setReordering(false)
+    }
+  }
+
+  const moveProjectByIndex = (fromIdx, toIdx) => {
+    if (!canReorder || reordering || fromIdx === toIdx) return
+    if (toIdx < 0 || toIdx >= projects.length) return
+    const prevList = [...projects]
+    const nextList = [...projects]
+    const [moved] = nextList.splice(fromIdx, 1)
+    nextList.splice(toIdx, 0, moved)
+    persistOrder(nextList, prevList)
+  }
+
+  const handleDragStart = (e, id) => {
+    if (!canReorder || reordering) return
+    setDraggedId(id)
+    e.dataTransfer.effectAllowed = 'move'
+    try {
+      e.dataTransfer.setData('text/plain', id)
+    } catch {
+      // Some browsers restrict setData in synthetic events
+    }
+  }
+
+  const handleDragOver = (e, id) => {
+    if (!canReorder || !draggedId || draggedId === id) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'move'
+    if (dragOverId !== id) setDragOverId(id)
+  }
+
+  const handleDrop = (e, targetId) => {
+    e.preventDefault()
+    const sourceId = draggedId || e.dataTransfer.getData('text/plain')
+    setDraggedId('')
+    setDragOverId('')
+    if (!canReorder || !sourceId || sourceId === targetId) return
+    const fromIdx = projects.findIndex((p) => p.id === sourceId)
+    const toIdx = projects.findIndex((p) => p.id === targetId)
+    if (fromIdx === -1 || toIdx === -1) return
+    moveProjectByIndex(fromIdx, toIdx)
+  }
+
+  const handleDragEnd = () => {
+    setDraggedId('')
+    setDragOverId('')
   }
 
   // Form Modal handlers
@@ -281,16 +411,29 @@ export default function AdminProjectsPage() {
       slug: proj.slug || '',
       category: proj.category || 'Websites',
       industry: proj.industry || '',
-      projectType: proj.projectType || 'Client Work',
+      projectType: proj.projectType || 'Client',
       status: proj.status || 'published',
+      completionDate: proj.completionDate || '',
       year: proj.year || String(new Date().getFullYear()),
-      coverImage: proj.coverImage || '',
+      coverImage: proj.desktopImage || proj.coverImage || '',
+      desktopImage: proj.desktopImage || proj.coverImage || '',
+      mobileImage: proj.mobileImage || '',
+      gallery: Array.isArray(proj.gallery) ? proj.gallery : [],
+      technologies:
+        Array.isArray(proj.technologies) && proj.technologies.length
+          ? proj.technologies
+          : Array.isArray(proj.tags)
+            ? proj.tags
+            : [],
       shortDescription: proj.shortDescription || '',
-      goal: proj.goal || '',
+      fullDescription: proj.fullDescription || proj.workSummary || '',
+      challenge: proj.challenge || proj.goal || '',
+      solution: proj.solution || '',
       result: proj.result || '',
-      live: proj.live || '',
       deliverables: (proj.deliverables || []).join('\n'),
-      tags: (proj.tags || []).join(', '),
+      live: proj.live || '',
+      seoTitle: proj.seoTitle || '',
+      seoDescription: proj.seoDescription || '',
       featured: Boolean(proj.featured),
       showInHeroSlider: Boolean(proj.showInHeroSlider),
       order: typeof proj.order === 'number' ? proj.order : 0,
@@ -305,7 +448,7 @@ export default function AdminProjectsPage() {
     if (searchParams.get('new')) setSearchParams({}, { replace: true })
   }
 
-  const handleCoverUpload = async (e) => {
+  const handleUploadImage = async (e, targetField) => {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file || !token) return
@@ -313,17 +456,67 @@ export default function AdminProjectsPage() {
       notify('error', 'Please select an image smaller than 5 MB.')
       return
     }
-    setUploadingCover(true)
+    setUploadingField(targetField)
     try {
       const dataUrl = await readFileAsDataUrl(file)
-      const res = await adminProjectsApi.uploadCover(token, dataUrl)
-      setForm((prev) => ({ ...prev, coverImage: res.media.url }))
+      const folder =
+        targetField === 'mobile'
+          ? 'syed-ahmad-digital/projects/mobile'
+          : 'syed-ahmad-digital/projects'
+      const res = await adminProjectsApi.uploadImage(token, dataUrl, folder)
+      const url = res.media.url
+      setForm((prev) =>
+        targetField === 'mobile'
+          ? { ...prev, mobileImage: url }
+          : { ...prev, desktopImage: url, coverImage: url },
+      )
       setUploadedAssets((prev) => [res.media, ...prev])
-      notify('ok', 'Project cover uploaded to Cloudinary.')
+      notify(
+        'ok',
+        targetField === 'mobile'
+          ? 'Mobile screenshot uploaded.'
+          : 'Desktop screenshot uploaded.',
+      )
     } catch (err) {
-      notify('error', err.message || 'Cloudinary upload failed.')
+      notify('error', err.message || 'Image upload failed.')
     } finally {
-      setUploadingCover(false)
+      setUploadingField('')
+    }
+  }
+
+  const handleUploadGallery = async (e) => {
+    const files = Array.from(e.target.files || [])
+    e.target.value = ''
+    if (!files.length || !token) return
+
+    const valid = files.filter((f) => f.size <= 5 * 1024 * 1024)
+    if (valid.length !== files.length) {
+      notify('error', 'Skipped image(s) larger than 5 MB.')
+    }
+    if (!valid.length) return
+
+    setUploadingField('gallery')
+    try {
+      const uploadedUrls = []
+      for (const file of valid) {
+        const dataUrl = await readFileAsDataUrl(file)
+        const res = await adminProjectsApi.uploadImage(
+          token,
+          dataUrl,
+          'syed-ahmad-digital/projects/gallery',
+        )
+        uploadedUrls.push(res.media.url)
+        setUploadedAssets((prev) => [res.media, ...prev])
+      }
+      setForm((prev) => ({
+        ...prev,
+        gallery: [...(prev.gallery || []), ...uploadedUrls],
+      }))
+      notify('ok', `Uploaded ${uploadedUrls.length} gallery photo(s).`)
+    } catch (err) {
+      notify('error', err.message || 'Gallery upload failed.')
+    } finally {
+      setUploadingField('')
     }
   }
 
@@ -336,13 +529,24 @@ export default function AdminProjectsPage() {
     }
     setFormBusy(true)
     try {
-      if (editingId) {
-        const res = await adminProjectsApi.update(token, editingId, form)
-        notify('ok', `Updated "${res.project.title}".`)
-      } else {
-        const res = await adminProjectsApi.create(token, form)
-        notify('ok', `Created "${res.project.title}".`)
+      const payload = {
+        ...form,
+        coverImage: form.desktopImage || form.coverImage,
+        tags: form.technologies,
       }
+      if (editingId) {
+        const res = await adminProjectsApi.update(token, editingId, payload)
+        notify('ok', `Updated "${res.project.title}" — live on website.`)
+      } else {
+        const res = await adminProjectsApi.create(token, payload)
+        notify(
+          'ok',
+          res.project.status === 'published'
+            ? `Published "${res.project.title}" — now live on website.`
+            : `Saved "${res.project.title}" as draft.`,
+        )
+      }
+      broadcastProjectsSync()
       closeFormModal()
       await Promise.all([loadProjects(), refreshData()])
     } catch (err) {
@@ -357,6 +561,7 @@ export default function AdminProjectsPage() {
     setActionBusyId(proj.id)
     try {
       await task()
+      broadcastProjectsSync()
       await Promise.all([loadProjects(), refreshData()])
       notify('ok', successMessage)
     } catch (err) {
@@ -380,7 +585,7 @@ export default function AdminProjectsPage() {
       () => adminProjectsApi.patch(token, proj.id, { status: nextStatus }),
       nextStatus === 'published'
         ? `Published "${proj.title}".`
-        : `Unpublished "${proj.title}" (moved to Draft).`,
+        : `Moved "${proj.title}" to Draft.`,
     )
   }
 
@@ -422,6 +627,7 @@ export default function AdminProjectsPage() {
           await adminProjectsApi.patch(token, proj.id, {
             status: isArchived ? 'draft' : 'archived',
           })
+          broadcastProjectsSync()
           setConfirmState((s) => ({ ...s, open: false }))
           await Promise.all([loadProjects(), refreshData()])
           notify(
@@ -430,6 +636,31 @@ export default function AdminProjectsPage() {
           )
         } catch (err) {
           notify('error', err.message || 'Could not update project status.')
+        } finally {
+          setBulkBusy(false)
+        }
+      },
+    })
+  }
+
+  const requestDeleteProject = (proj) => {
+    setConfirmState({
+      open: true,
+      title: 'Delete Project Permanently?',
+      description: `Are you sure you want to permanently delete "${proj.title}"? This action cannot be undone.`,
+      confirmLabel: 'Delete Permanently',
+      tone: 'danger',
+      onConfirm: async () => {
+        setBulkBusy(true)
+        try {
+          await adminProjectsApi.remove(token, proj.id)
+          broadcastProjectsSync()
+          setConfirmState((s) => ({ ...s, open: false }))
+          setSelectedIds((prev) => prev.filter((id) => id !== proj.id))
+          await Promise.all([loadProjects(), refreshData()])
+          notify('ok', `Deleted "${proj.title}".`)
+        } catch (err) {
+          notify('error', err.message || 'Could not delete project.')
         } finally {
           setBulkBusy(false)
         }
@@ -453,14 +684,13 @@ export default function AdminProjectsPage() {
         setBulkBusy(true)
         try {
           await adminProjectsApi.bulkUpdate(token, { ids: selectedIds, action })
+          broadcastProjectsSync()
           setConfirmState((s) => ({ ...s, open: false }))
           setSelectedIds([])
           await Promise.all([loadProjects(), refreshData()])
           notify(
             'ok',
-            isArchive
-              ? `Archived ${count} project(s).`
-              : `Published ${count} project(s).`,
+            isArchive ? `Archived ${count} project(s).` : `Published ${count} project(s).`,
           )
         } catch (err) {
           notify('error', err.message || 'Bulk action failed.')
@@ -483,12 +713,11 @@ export default function AdminProjectsPage() {
             Projects
           </h2>
           <p className="mt-0.5 text-[13.5px] text-secondary">
-            Manage your portfolio and published work.
+            Manage your portfolio, case studies, homepage visibility, and display order.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Grid / Table View Switcher */}
           <div
             role="group"
             aria-label="Project list layout"
@@ -532,7 +761,7 @@ export default function AdminProjectsPage() {
         </div>
       </div>
 
-      {/* 2. COMPACT STATISTICS (REAL MONGODB DATA) */}
+      {/* 2. COMPACT STATISTICS */}
       <section aria-label="Project statistics" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="rounded-[12px] border border-line bg-surface px-4 py-3.5">
           <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-secondary">
@@ -686,7 +915,7 @@ export default function AdminProjectsPage() {
               }}
               className="h-[34px] rounded-[8px] border border-line-strong bg-canvas px-2.5 text-[13px] text-foreground outline-none focus:border-brand"
             >
-              <option value="order">Display Order</option>
+              <option value="order">Display Order (Drag & Drop)</option>
               <option value="newest">Newest First</option>
               <option value="oldest">Oldest First</option>
             </select>
@@ -700,6 +929,13 @@ export default function AdminProjectsPage() {
                 Reset Filters
               </button>
             )}
+
+            {canReorder && (
+              <span className="hidden items-center gap-1 text-[12px] text-secondary xl:inline-flex">
+                <GripIcon />
+                <span>{reordering ? 'Saving order...' : 'Drag rows or use ↑↓ to reorder'}</span>
+              </span>
+            )}
           </div>
 
           <p className="text-[12.5px] text-secondary tabular-nums">
@@ -709,7 +945,7 @@ export default function AdminProjectsPage() {
         </div>
       </section>
 
-      {/* BULK ACTION BAR (SHOWN WHEN ITEMS SELECTED) */}
+      {/* BULK ACTION BAR */}
       {selectedIds.length > 0 && (
         <div
           role="region"
@@ -762,7 +998,7 @@ export default function AdminProjectsPage() {
         </div>
       )}
 
-      {/* 4. PROJECT LISTING (LOADING / EMPTY / TABLE / GRID + COMPACT MOBILE CARDS) */}
+      {/* 4. PROJECT LISTING */}
       {loading ? (
         <LoadingSkeleton viewMode={viewMode} />
       ) : projects.length === 0 ? (
@@ -797,59 +1033,79 @@ export default function AdminProjectsPage() {
         </div>
       ) : (
         <>
-          {/* DESKTOP TABLE VIEW (lg+ when viewMode === 'table') */}
+          {/* DESKTOP TABLE VIEW (ZERO HORIZONTAL SCROLLBAR) */}
           {viewMode === 'table' && (
-            <div className="hidden rounded-[12px] border border-line bg-surface lg:block">
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse text-left text-[13.5px]">
-                  <thead>
-                    <tr className="border-b border-line bg-canvas/55 text-[11px] font-semibold uppercase tracking-[0.08em] text-secondary">
-                      <th scope="col" className="w-9 py-3 pl-3.5 pr-1.5">
+            <div className="hidden overflow-hidden rounded-[12px] border border-line bg-surface lg:block">
+              <table className="w-full border-collapse text-left text-[13px]">
+                <thead>
+                  <tr className="border-b border-line bg-canvas/55 text-[11px] font-semibold uppercase tracking-[0.08em] text-secondary">
+                    <th scope="col" className="w-14 py-3 pl-3 pr-1">
+                      <div className="flex items-center">
+                        <span className="sr-only">Order</span>
                         <input
                           type="checkbox"
                           aria-label="Select all visible projects"
                           checked={allVisibleSelected}
                           onChange={toggleSelectAll}
-                          className="h-4 w-4 accent-[#22D3EE]"
+                          className="ml-5 h-4 w-4 accent-[#22D3EE]"
                         />
-                      </th>
-                      <th scope="col" className="px-2.5 py-3">
-                        Project
-                      </th>
-                      <th scope="col" className="px-2.5 py-3">
-                        Client
-                      </th>
-                      <th scope="col" className="px-2.5 py-3">
-                        Category
-                      </th>
-                      <th scope="col" className="px-2.5 py-3">
-                        Type
-                      </th>
-                      <th scope="col" className="px-2.5 py-3">
-                        Status
-                      </th>
-                      <th scope="col" className="px-2.5 py-3">
-                        Featured
-                      </th>
-                      <th scope="col" className="px-2.5 py-3">
-                        Updated
-                      </th>
-                      <th scope="col" className="py-3 pl-2 pr-3.5 text-right">
-                        Actions
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-line">
-                    {projects.map((proj) => {
-                      const isSelected = selectedIds.includes(proj.id)
-                      return (
-                        <tr
-                          key={proj.id}
-                          className={`transition-colors ${
-                            isSelected ? 'bg-brand/8' : 'hover:bg-canvas/40'
-                          }`}
-                        >
-                          <td className="py-3 pl-3.5 pr-1.5 align-middle">
+                      </div>
+                    </th>
+                    <th scope="col" className="px-2 py-3">
+                      Project
+                    </th>
+                    <th scope="col" className="hidden px-2 py-3 xl:table-cell">
+                      Client &amp; Type
+                    </th>
+                    <th scope="col" className="w-24 px-2 py-3">
+                      Status
+                    </th>
+                    <th scope="col" className="w-40 px-2 py-3">
+                      Visibility
+                    </th>
+                    <th scope="col" className="hidden w-24 px-2 py-3 xl:table-cell">
+                      Updated
+                    </th>
+                    <th scope="col" className="w-14 py-3 pl-1 pr-3 text-right">
+                      <span className="sr-only">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {projects.map((proj) => {
+                    const isSelected = selectedIds.includes(proj.id)
+                    const isBusy = actionBusyId === proj.id
+                    const isDragOver = dragOverId === proj.id
+                    const isDragging = draggedId === proj.id
+
+                    return (
+                      <tr
+                        key={proj.id}
+                        draggable={canReorder && !reordering}
+                        onDragStart={(e) => handleDragStart(e, proj.id)}
+                        onDragOver={(e) => handleDragOver(e, proj.id)}
+                        onDrop={(e) => handleDrop(e, proj.id)}
+                        onDragEnd={handleDragEnd}
+                        className={`transition-colors ${
+                          isDragOver
+                            ? 'bg-brand/15 outline outline-2 -outline-offset-2 outline-brand'
+                            : isSelected
+                              ? 'bg-brand/8'
+                              : 'hover:bg-canvas/40'
+                        } ${isDragging ? 'opacity-50' : ''}`}
+                      >
+                        <td className="py-3 pl-3 pr-1 align-middle">
+                          <div className="flex items-center gap-1.5">
+                            {canReorder ? (
+                              <span
+                                title="Drag to reorder"
+                                className="cursor-grab text-secondary hover:text-foreground active:cursor-grabbing"
+                              >
+                                <GripIcon />
+                              </span>
+                            ) : (
+                              <span className="inline-block w-4" aria-hidden="true" />
+                            )}
                             <input
                               type="checkbox"
                               aria-label={`Select ${proj.title}`}
@@ -857,104 +1113,119 @@ export default function AdminProjectsPage() {
                               onChange={() => toggleSelectOne(proj.id)}
                               className="h-4 w-4 accent-[#22D3EE]"
                             />
-                          </td>
-                          <td className="px-2.5 py-3 align-middle">
-                            <div className="flex items-center gap-2.5">
-                              <div className="h-9 w-12 shrink-0 overflow-hidden rounded-[6px] border border-line bg-navy">
-                                {proj.coverImage ? (
-                                  <img
-                                    src={proj.coverImage}
-                                    alt={proj.title}
-                                    loading="lazy"
-                                    className="h-full w-full object-cover object-top"
-                                  />
-                                ) : (
-                                  <div className="grid h-full place-content-center text-[10px] text-secondary">
-                                    —
-                                  </div>
-                                )}
-                              </div>
-                              <div className="min-w-0">
-                                <button
-                                  type="button"
-                                  onClick={() => setPreviewProject(proj)}
-                                  className="block max-w-[165px] truncate text-left font-display text-[13.5px] font-bold text-foreground transition-colors hover:text-accent-text xl:max-w-[200px]"
-                                >
-                                  {proj.title}
-                                </button>
-                                <span className="block max-w-[165px] truncate text-[11.5px] text-secondary xl:max-w-[200px]">
-                                  /{proj.slug}
-                                </span>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="px-2.5 py-3 align-middle text-[13px] text-foreground">
-                            <span className="block max-w-[110px] truncate xl:max-w-[135px]">
-                              {proj.clientName || '—'}
-                            </span>
-                          </td>
-                          <td className="px-2.5 py-3 align-middle text-[13px] text-secondary">
-                            <span className="block max-w-[110px] truncate xl:max-w-[140px]">
-                              {proj.category}
-                            </span>
-                          </td>
-                          <td className="px-2.5 py-3 align-middle text-[13px] text-secondary whitespace-nowrap">
-                            {proj.projectType}
-                          </td>
-                          <td className="px-2.5 py-3 align-middle whitespace-nowrap">
-                            <span
-                              className={`inline-flex rounded-md border px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide ${projectStatusBadge(
-                                proj.status,
-                              )}`}
-                            >
-                              {proj.status}
-                            </span>
-                          </td>
-                          <td className="px-2.5 py-3 align-middle whitespace-nowrap">
-                            <div className="flex flex-wrap items-center gap-1 text-[11.5px] font-medium">
-                              <span
-                                className={
-                                  proj.featured ? 'font-semibold text-accent-text' : 'text-secondary'
-                                }
-                              >
-                                {proj.featured ? 'Homepage' : 'No'}
-                              </span>
-                              {proj.showInHeroSlider && (
-                                <span className="rounded border border-brand/40 bg-brand/10 px-1.5 py-0.5 text-[10px] font-semibold text-accent-text">
-                                  Hero
-                                </span>
+                          </div>
+                        </td>
+
+                        <td className="px-2 py-3 align-middle">
+                          <div className="flex items-center gap-2.5">
+                            <div className="h-9 w-12 shrink-0 overflow-hidden rounded-[6px] border border-line bg-navy">
+                              {proj.desktopImage || proj.coverImage ? (
+                                <img
+                                  src={proj.desktopImage || proj.coverImage}
+                                  alt={proj.title}
+                                  loading="lazy"
+                                  className="h-full w-full object-cover object-top"
+                                />
+                              ) : (
+                                <div className="grid h-full place-content-center text-[10px] text-secondary">
+                                  —
+                                </div>
                               )}
                             </div>
-                          </td>
-                          <td
-                            title={formatAdminDate(proj.updatedAt)}
-                            className="px-2.5 py-3 align-middle text-[12.5px] text-secondary whitespace-nowrap"
+                            <div className="min-w-0">
+                              <button
+                                type="button"
+                                onClick={() => setPreviewProject(proj)}
+                                className="block max-w-[140px] truncate text-left font-display text-[13.5px] font-bold text-foreground transition-colors hover:text-accent-text xl:max-w-[190px] 2xl:max-w-[240px]"
+                              >
+                                {proj.title}
+                              </button>
+                              <span className="block max-w-[175px] truncate text-[11.5px] text-secondary xl:hidden">
+                                {proj.clientName || '—'} · {proj.category}
+                              </span>
+                              <span className="hidden max-w-[190px] truncate text-[11.5px] text-secondary xl:block 2xl:max-w-[240px]">
+                                /work/{proj.slug}
+                              </span>
+                            </div>
+                          </div>
+                        </td>
+
+                        <td className="hidden px-2 py-3 align-middle xl:table-cell">
+                          <div className="min-w-0">
+                            <p className="max-w-[125px] truncate text-[13px] font-medium text-foreground xl:max-w-[170px]">
+                              {proj.clientName || '—'}
+                            </p>
+                            <p className="max-w-[125px] truncate text-[11.5px] text-secondary xl:max-w-[170px]">
+                              {proj.category} · {proj.projectType}
+                            </p>
+                          </div>
+                        </td>
+
+                        <td className="px-2 py-3 align-middle whitespace-nowrap">
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            title={
+                              proj.status === 'published'
+                                ? 'Click to move to Draft'
+                                : 'Click to Publish'
+                            }
+                            onClick={() => handleTogglePublish(proj)}
+                            className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide transition-opacity hover:opacity-85 disabled:opacity-45 ${projectStatusBadge(
+                              proj.status,
+                            )}`}
                           >
-                            {formatShortDate(proj.updatedAt)}
-                          </td>
-                          <td className="py-3 pl-2 pr-3.5 text-right align-middle">
-                            <ProjectActionMenu
-                              project={proj}
-                              busy={actionBusyId === proj.id}
-                              onEdit={() => openEditModal(proj)}
-                              onPreview={() => setPreviewProject(proj)}
-                              onDuplicate={() => handleDuplicate(proj)}
-                              onTogglePublish={() => handleTogglePublish(proj)}
-                              onToggleHomepage={() => handleToggleHomepage(proj)}
-                              onToggleHeroSlider={() => handleToggleHeroSlider(proj)}
-                              onArchive={() => requestArchiveOrRestore(proj)}
+                            <span>{proj.status}</span>
+                          </button>
+                        </td>
+
+                        <td className="px-2 py-3 align-middle whitespace-nowrap">
+                          <div className="inline-flex flex-nowrap items-center gap-1.5">
+                            <PlacementSwitch
+                              checked={Boolean(proj.featured)}
+                              disabled={isBusy || proj.status === 'archived'}
+                              label="Home"
+                              onToggle={() => handleToggleHomepage(proj)}
                             />
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                            <PlacementSwitch
+                              checked={Boolean(proj.showInHeroSlider)}
+                              disabled={isBusy || proj.status === 'archived'}
+                              label="Hero"
+                              onToggle={() => handleToggleHeroSlider(proj)}
+                            />
+                          </div>
+                        </td>
+
+                        <td
+                          title={formatAdminDate(proj.updatedAt)}
+                          className="hidden px-2 py-3 align-middle text-[12px] text-secondary whitespace-nowrap xl:table-cell"
+                        >
+                          {formatShortDate(proj.updatedAt)}
+                        </td>
+
+                        <td className="py-3 pl-1 pr-3 text-right align-middle">
+                          <ProjectActionMenu
+                            project={proj}
+                            busy={isBusy}
+                            onEdit={() => openEditModal(proj)}
+                            onPreview={() => setPreviewProject(proj)}
+                            onDuplicate={() => handleDuplicate(proj)}
+                            onTogglePublish={() => handleTogglePublish(proj)}
+                            onToggleHomepage={() => handleToggleHomepage(proj)}
+                            onToggleHeroSlider={() => handleToggleHeroSlider(proj)}
+                            onArchive={() => requestArchiveOrRestore(proj)}
+                            onDelete={() => requestDeleteProject(proj)}
+                          />
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
 
-          {/* GRID VIEW (all widths when viewMode === 'grid') + COMPACT MOBILE CARDS (< lg when viewMode === 'table') */}
+          {/* GRID VIEW + COMPACT MOBILE CARDS */}
           <div
             className={
               viewMode === 'grid'
@@ -962,27 +1233,41 @@ export default function AdminProjectsPage() {
                 : 'space-y-3 lg:hidden'
             }
           >
-            {projects.map((proj) => {
+            {projects.map((proj, index) => {
               const isSelected = selectedIds.includes(proj.id)
+              const isBusy = actionBusyId === proj.id
+              const isDragOver = dragOverId === proj.id
+              const isDragging = draggedId === proj.id
+              const thumb = proj.desktopImage || proj.coverImage
+
               return (
                 <article
                   key={proj.id}
-                  className={`rounded-[12px] border bg-surface transition-colors ${
-                    isSelected ? 'border-brand' : 'border-line'
-                  }`}
+                  draggable={canReorder && !reordering}
+                  onDragStart={(e) => handleDragStart(e, proj.id)}
+                  onDragOver={(e) => handleDragOver(e, proj.id)}
+                  onDrop={(e) => handleDrop(e, proj.id)}
+                  onDragEnd={handleDragEnd}
+                  className={`rounded-[12px] border bg-surface transition-all ${
+                    isDragOver
+                      ? 'border-brand ring-2 ring-brand/40'
+                      : isSelected
+                        ? 'border-brand'
+                        : 'border-line'
+                  } ${isDragging ? 'opacity-50' : ''}`}
                 >
                   {viewMode === 'grid' && (
                     <div className="relative aspect-[16/10] w-full overflow-hidden rounded-t-[11px] bg-navy">
-                      {proj.coverImage ? (
+                      {thumb ? (
                         <img
-                          src={proj.coverImage}
+                          src={thumb}
                           alt={proj.title}
                           loading="lazy"
                           className="h-full w-full object-cover object-top"
                         />
                       ) : (
                         <div className="grid h-full place-content-center text-xs text-secondary">
-                          No cover image
+                          No desktop screenshot
                         </div>
                       )}
                       <label className="absolute left-2.5 top-2.5 grid h-7 w-7 cursor-pointer place-content-center rounded-[7px] bg-[#080F1C]/80 backdrop-blur-sm">
@@ -994,6 +1279,14 @@ export default function AdminProjectsPage() {
                           className="h-4 w-4 accent-[#22D3EE]"
                         />
                       </label>
+                      {canReorder && (
+                        <span
+                          title="Drag to reorder"
+                          className="absolute right-2.5 top-2.5 grid h-7 w-7 cursor-grab place-content-center rounded-[7px] bg-[#080F1C]/80 text-white backdrop-blur-sm"
+                        >
+                          <GripIcon />
+                        </span>
+                      )}
                     </div>
                   )}
 
@@ -1011,9 +1304,9 @@ export default function AdminProjectsPage() {
                         )}
                         {viewMode !== 'grid' && (
                           <div className="h-11 w-14 shrink-0 overflow-hidden rounded-[7px] border border-line bg-navy">
-                            {proj.coverImage ? (
+                            {thumb ? (
                               <img
-                                src={proj.coverImage}
+                                src={thumb}
                                 alt={proj.title}
                                 loading="lazy"
                                 className="h-full w-full object-cover object-top"
@@ -1041,7 +1334,7 @@ export default function AdminProjectsPage() {
 
                       <ProjectActionMenu
                         project={proj}
-                        busy={actionBusyId === proj.id}
+                        busy={isBusy}
                         onEdit={() => openEditModal(proj)}
                         onPreview={() => setPreviewProject(proj)}
                         onDuplicate={() => handleDuplicate(proj)}
@@ -1049,29 +1342,63 @@ export default function AdminProjectsPage() {
                         onToggleHomepage={() => handleToggleHomepage(proj)}
                         onToggleHeroSlider={() => handleToggleHeroSlider(proj)}
                         onArchive={() => requestArchiveOrRestore(proj)}
+                        onDelete={() => requestDeleteProject(proj)}
                       />
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
-                      <span
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => handleTogglePublish(proj)}
                         className={`rounded-md border px-2 py-0.5 uppercase tracking-wide ${projectStatusBadge(
                           proj.status,
                         )}`}
                       >
                         {proj.status}
-                      </span>
+                      </button>
                       <span className="rounded-md border border-line bg-canvas px-2 py-0.5 font-medium text-secondary">
                         {proj.projectType}
                       </span>
-                      {proj.featured && (
-                        <span className="rounded-md border border-brand/35 bg-brand/10 px-2 py-0.5 text-accent-text">
-                          Homepage
-                        </span>
-                      )}
-                      {proj.showInHeroSlider && (
-                        <span className="rounded-md border border-brand/35 bg-brand/10 px-2 py-0.5 text-accent-text">
-                          Hero Slider
-                        </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <PlacementSwitch
+                          checked={Boolean(proj.featured)}
+                          disabled={isBusy || proj.status === 'archived'}
+                          label="Homepage"
+                          onToggle={() => handleToggleHomepage(proj)}
+                        />
+                        <PlacementSwitch
+                          checked={Boolean(proj.showInHeroSlider)}
+                          disabled={isBusy || proj.status === 'archived'}
+                          label="Hero Slider"
+                          onToggle={() => handleToggleHeroSlider(proj)}
+                        />
+                      </div>
+
+                      {canReorder && (
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={index === 0 || reordering}
+                            aria-label={`Move ${proj.title} up`}
+                            onClick={() => moveProjectByIndex(index, index - 1)}
+                            className="grid h-7 w-7 place-content-center rounded-[6px] border border-line bg-canvas text-[11px] text-secondary hover:text-foreground disabled:opacity-30"
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            disabled={index === projects.length - 1 || reordering}
+                            aria-label={`Move ${proj.title} down`}
+                            onClick={() => moveProjectByIndex(index, index + 1)}
+                            className="grid h-7 w-7 place-content-center rounded-[6px] border border-line bg-canvas text-[11px] text-secondary hover:text-foreground disabled:opacity-30"
+                          >
+                            ↓
+                          </button>
+                        </div>
                       )}
                     </div>
 
@@ -1133,13 +1460,15 @@ export default function AdminProjectsPage() {
 
       {/* ACCESSIBLE MODALS & CONFIRMATION DIALOG */}
       <ProjectFormModal
+        key={editingId || (formOpen ? 'new' : 'closed')}
         open={formOpen}
         editing={Boolean(editingId)}
         form={form}
         setForm={setForm}
         busy={formBusy}
-        uploadingCover={uploadingCover}
-        onUploadCover={handleCoverUpload}
+        uploadingField={uploadingField}
+        onUploadImage={handleUploadImage}
+        onUploadGallery={handleUploadGallery}
         onSubmit={handleFormSubmit}
         onClose={closeFormModal}
       />

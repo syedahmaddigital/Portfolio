@@ -23,9 +23,9 @@ export default function AdminMediaPage() {
       const res = await uploadAdminImage(token, { file: dataUrl })
       setUploadedAssets((prev) => [res.media, ...prev])
       await refreshData()
-      notify('ok', 'Image uploaded to Cloudinary.')
+      notify('ok', 'Image uploaded successfully.')
     } catch (err) {
-      notify('error', err.message || 'Cloudinary upload failed.')
+      notify('error', err.message || 'Image upload failed.')
     } finally {
       setUploading(false)
     }
@@ -47,23 +47,23 @@ export default function AdminMediaPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-[18px] font-bold text-foreground">
-              Cloudinary Image Upload
+              Media Library &amp; Image Upload
             </h2>
             <p className="mt-1 text-[14px] text-secondary">
-              Upload portfolio screenshots, blog covers or team portraits directly to Cloudinary and copy the secure HTTPS URL.
+              Upload portfolio screenshots, blog covers or team portraits and manage your media assets.
             </p>
           </div>
           <span className="rounded-md border border-line px-2.5 py-1 text-[12px] font-semibold text-accent-text">
-            Status: {overview?.system?.cloudinary === 'configured' ? 'Connected' : 'Not Configured'}
+            Storage: {overview?.system?.cloudinary === 'configured' ? 'Ready' : 'Not Configured'}
           </span>
         </div>
 
         <label className="mt-5 flex min-h-[140px] cursor-pointer flex-col items-center justify-center rounded-[12px] border border-dashed border-line-strong bg-canvas/60 p-6 text-center transition-colors hover:border-brand">
           <span className="font-display text-[15.5px] font-bold text-foreground">
-            {uploading ? 'Uploading to Cloudinary...' : 'Click to select an image (PNG, JPG, WebP)'}
+            {uploading ? 'Uploading image...' : 'Click to select a picture (PNG, JPG, WebP)'}
           </span>
           <span className="mt-1 text-[13px] text-secondary">
-            Maximum size: 5 MB · Stored in folder syed-ahmad-digital
+            Maximum file size: 5 MB · Automatically optimized for web
           </span>
           <input
             type="file"

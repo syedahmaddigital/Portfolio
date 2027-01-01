@@ -101,22 +101,42 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'auto' })
   }, [pathname])
 
+  const isAdminRoute = pathname.startsWith('/admin')
+
+  // Sync live published projects on load, navigation, tab focus, and admin updates
   useEffect(() => {
+    if (isAdminRoute) return undefined
     let alive = true
-    fetchProjects(fallbackProjects).then((list) => {
-      if (!alive || !Array.isArray(list) || !list.length) return
-      const compatible = list.every(
-        (item) =>
-          item &&
-          typeof item.goal === 'string' &&
-          Array.isArray(item.deliverables),
-      )
-      if (compatible) setProjects(list)
-    })
+
+    const syncLiveProjects = () => {
+      fetchProjects(fallbackProjects).then((list) => {
+        if (!alive || !Array.isArray(list) || !list.length) return
+        setProjects(list)
+      })
+    }
+
+    syncLiveProjects()
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') syncLiveProjects()
+    }
+    const onStorage = (e) => {
+      if (e.key === 'sa-projects-sync') syncLiveProjects()
+    }
+
+    window.addEventListener('focus', syncLiveProjects)
+    window.addEventListener('sa-projects-sync', syncLiveProjects)
+    window.addEventListener('storage', onStorage)
+    document.addEventListener('visibilitychange', onVisibility)
+
     return () => {
       alive = false
+      window.removeEventListener('focus', syncLiveProjects)
+      window.removeEventListener('sa-projects-sync', syncLiveProjects)
+      window.removeEventListener('storage', onStorage)
+      document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [])
+  }, [isAdminRoute, pathname])
 
   useEffect(() => {
     if (menu) {
@@ -146,8 +166,6 @@ export default function App() {
     resumeScroll()
     navigate('/contact', { state: { inquiryPreset: nextPreset } })
   }
-
-  const isAdminRoute = pathname.startsWith('/admin')
 
   return (
     <>

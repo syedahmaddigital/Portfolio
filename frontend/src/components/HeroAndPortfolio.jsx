@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import HeroShowcaseRail from './HeroShowcaseRail.jsx'
 import PortfolioShowcase from './PortfolioShowcase.jsx'
 
-export function Hero() {
+export function Hero({ projects }) {
   return (
     <section
       id="hero"
@@ -73,7 +73,7 @@ export function Hero() {
           </div>
 
           {/* RIGHT COLUMN (~48%): Real Project Showcase Composition */}
-          <HeroShowcaseRail />
+          <HeroShowcaseRail projects={projects} />
         </div>
       </div>
     </section>

@@ -65,17 +65,16 @@ export function RevealFrame({ children, className = '', delay = 0 }) {
 }
 
 export default function PortfolioShowcase({ projects = [] }) {
-  // Compact Homepage Featured Work: 3 balanced cards on lg+, 2 cols on md, 1 col on mobile
-  const featured = projects.filter((p) => p && p.featured !== false).slice(0, 3)
+  // Homepage Featured Work: shows live published projects marked "Show on Homepage" in Admin order
+  const featured = projects.filter((p) => p && p.featured !== false).slice(0, 12)
 
   return (
     <div className="space-y-8 sm:space-y-12">
       <div className="grid grid-cols-1 gap-7 md:grid-cols-2 md:gap-8 lg:grid-cols-3 lg:gap-8">
         {featured.map((item, idx) => {
           const detailPath = `/work/${item.slug || item._id}`
-          // Use genuine alternative capture on homepage when available so Hero image is not repeated immediately
-          const cardImg = item.featuredImage || item.coverImage
-          const cardSrcSet = item.featuredImage ? undefined : item.coverSrcSet
+          const cardImg = item.featuredImage || item.desktopImage || item.coverImage
+          const cardSrcSet = item.featuredImage && item.featuredImage !== item.coverImage ? undefined : item.coverSrcSet
 
           return (
             <RevealFrame key={item._id || item.slug} delay={idx * 70}>

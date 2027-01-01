@@ -12,7 +12,7 @@ export const PROJECT_CATEGORIES = [
   'Branding',
 ]
 
-export const PROJECT_TYPES = ['Client Work', 'Internal Product', 'Concept']
+export const PROJECT_TYPES = ['Client', 'Internal', 'Concept']
 
 export const BLOG_CATEGORIES = [
   'Web Development',

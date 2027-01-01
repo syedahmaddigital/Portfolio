@@ -62,7 +62,7 @@ export default function AdminInquiriesPage() {
       await deleteAdminInquiry(token, id)
       if (selectedId === id) setSelectedId('')
       await refreshData()
-      notify('ok', 'Inquiry deleted from MongoDB.')
+      notify('ok', 'Inquiry deleted.')
     } catch (err) {
       notify('error', err.message || 'Could not delete inquiry.')
     }
