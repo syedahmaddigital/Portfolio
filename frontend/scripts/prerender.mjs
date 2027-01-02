@@ -482,8 +482,12 @@ function renderRoute(template, route) {
     `<script type="application/ld+json">${jsonLdFor(route)}</script>`,
   )
 
-  // Crawlable static content; React replaces #root on mount.
-  html = html.replace('<div id="root"></div>', `<div id="root">${staticContent(route)}</div>`)
+  // Keep crawlable semantic fallback inside <noscript> so JS-enabled visitors never see a flash
+  // of raw unstyled text on refresh while no-JS crawlers still get full semantic HTML.
+  html = html.replace(
+    '</body>',
+    `<noscript>${staticContent(route)}</noscript>\n</body>`,
+  )
 
   return html
 }
@@ -531,10 +535,10 @@ for (const route of [...routes, ...aliasRoutes]) {
   await writeFile(path.join(dir, 'index.html'), renderRoute(rawTemplate, route))
 }
 
-// 2. Inject crawlable initial HTML into homepage dist/index.html too
+// 2. Inject crawlable <noscript> fallback HTML into homepage dist/index.html without visual flash
 const homeHtml = rawTemplate.replace(
-  '<div id="root"></div>',
-  `<div id="root">${homepageStaticContent()}</div>`,
+  '</body>',
+  `<noscript>${homepageStaticContent()}</noscript>\n</body>`,
 )
 await writeFile(path.join(distDir, 'index.html'), homeHtml)
 
