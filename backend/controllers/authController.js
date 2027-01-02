@@ -5,11 +5,18 @@ import {
   ACCOUNT_STATUSES,
   ROLES,
   getPermissionsForRole,
+  getRoleLabel,
 } from '../config/rbac.js'
-import { resolveVerifiedRole } from '../middleware/authMiddleware.js'
+import { isProtectedSuperAdminDoc, resolveVerifiedRole } from '../middleware/authMiddleware.js'
 import Admin from '../models/Admin.js'
+import Invitation, { INVITATION_STATUSES } from '../models/Invitation.js'
 import LoginHistory from '../models/LoginHistory.js'
 import { recordActivity } from '../utils/activity.js'
+import {
+  buildActivationConfirmationEmail,
+  buildPasswordResetEmail,
+  sendTransactionalEmail,
+} from '../utils/mailer.js'
 import {
   hashCode,
   hashPassword,
@@ -29,7 +36,8 @@ async function logLoginEvent({ adminId = null, email, status, req }) {
       email,
       status,
       ip: String(req.ip || '').slice(0, 64),
-      userAgent: String(req.headers['user-agent'] || '').slice(0, 240),
+      // Store only clean parsed browser/OS label; omit raw User-Agent fingerprinting header
+      userAgent: '',
       deviceLabel: parseDeviceLabel(req.headers['user-agent']),
     })
   } catch {
@@ -276,14 +284,29 @@ export async function requestPasswordReset(req, res, next) {
       admin.resetCodeExpiresAt = new Date(Date.now() + 15 * 60 * 1000)
       await admin.save()
 
-      await logLoginEvent({ adminId: admin._id, email: admin.email, status: 'reset_requested', req })
-      console.info(`[Admin Password Reset] Email: ${admin.email} | 15-min Code: ${resetCode}`)
+      const resetUrl = `${env.appUrl}/admin?reset=${encodeURIComponent(admin.email)}`
+      const mailContent = buildPasswordResetEmail({
+        fullName: admin.fullName || admin.name || admin.email,
+        resetCode,
+        resetUrl,
+      })
+
+      await Promise.all([
+        sendTransactionalEmail({ to: admin.email, ...mailContent }),
+        logLoginEvent({ adminId: admin._id, email: admin.email, status: 'reset_requested', req }),
+        recordActivity({
+          action: 'Password reset requested',
+          detail: admin.email,
+          category: 'auth',
+          actor: admin.fullName || admin.name || admin.email,
+        }),
+      ])
     }
 
     return res.json({
       ok: true,
       message:
-        'If this active dashboard email exists, a 6-digit recovery code has been generated (valid for 15 minutes).',
+        'If this active dashboard email exists, a 6-digit recovery code has been emailed (valid for 15 minutes).',
     })
   } catch (err) {
     return next(err)
@@ -469,6 +492,189 @@ export async function updateOwnProfile(req, res, next) {
     return res.json({
       ok: true,
       admin: serializeSessionAdmin(admin.toObject()),
+    })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+// Public invitation validation (STRICTLY READ-ONLY — never activates accounts on GET)
+export async function getInvitationDetails(req, res, next) {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
+    }
+    const rawToken = String(req.params?.token || '').trim()
+    if (rawToken.length < 32) {
+      return res.status(400).json({ ok: false, error: 'Invalid invitation link.' })
+    }
+
+    const inv = await Invitation.findOne({ tokenHash: hashCode(rawToken) }).lean()
+    if (!inv) {
+      return res.status(404).json({ ok: false, error: 'Invitation link is invalid, already used, or revoked.' })
+    }
+    if (inv.status === INVITATION_STATUSES.ACCEPTED) {
+      return res.status(410).json({ ok: false, error: 'This invitation has already been accepted. Please sign in.' })
+    }
+    if (inv.status === INVITATION_STATUSES.REVOKED) {
+      return res.status(410).json({ ok: false, error: 'This invitation has been revoked by the Super Admin.' })
+    }
+    if (inv.expiresAt && new Date(inv.expiresAt).getTime() < Date.now()) {
+      return res.status(410).json({ ok: false, error: 'This invitation has expired. Ask the Super Admin to resend it.' })
+    }
+
+    // Verify linked pending account still exists and is eligible for activation
+    const pendingUser = inv.userId
+      ? await Admin.findById(inv.userId).lean()
+      : await Admin.findOne({ email: inv.email }).lean()
+    if (
+      !pendingUser ||
+      isProtectedSuperAdminDoc(pendingUser) ||
+      pendingUser.accountStatus !== ACCOUNT_STATUSES.PENDING
+    ) {
+      return res.status(410).json({
+        ok: false,
+        error: 'This invitation is no longer valid for activation. Please sign in or contact the Super Admin.',
+      })
+    }
+
+    return res.json({
+      ok: true,
+      invitation: {
+        fullName: inv.fullName,
+        email: inv.email,
+        jobTitle: inv.jobTitle || '',
+        role: inv.role,
+        roleName: getRoleLabel(inv.role),
+        welcomeMessage: inv.welcomeMessage || '',
+        invitedByName: inv.invitedByName || 'Super Admin',
+        expiresAt: inv.expiresAt,
+      },
+    })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+// Public invitation acceptance:
+// Atomically invalidates token, hashes password, activates pending account,
+// verifies email, sends confirmation email, and requires the employee to log in manually.
+export async function acceptInvitation(req, res, next) {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
+    }
+
+    const rawToken = String(req.body?.token || '').trim()
+    const password = String(req.body?.password || '')
+    if (rawToken.length < 32 || password.length < 8) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Valid invitation token and password (at least 8 characters) are required.',
+      })
+    }
+
+    const tokenHash = hashCode(rawToken)
+    const now = new Date()
+
+    // Pre-check linked pending account before atomically claiming the token
+    const candidateInv = await Invitation.findOne({ tokenHash }).lean()
+    if (!candidateInv) {
+      return res.status(404).json({ ok: false, error: 'Invitation link is invalid, already used, or revoked.' })
+    }
+    if (
+      candidateInv.status === INVITATION_STATUSES.ACCEPTED ||
+      candidateInv.status === INVITATION_STATUSES.REVOKED
+    ) {
+      return res.status(410).json({ ok: false, error: 'This invitation is no longer active.' })
+    }
+    if (candidateInv.expiresAt && new Date(candidateInv.expiresAt).getTime() <= now.getTime()) {
+      await Invitation.updateOne(
+        { _id: candidateInv._id, status: INVITATION_STATUSES.PENDING },
+        { $set: { status: INVITATION_STATUSES.EXPIRED, tokenHash: '' } },
+      )
+      return res.status(410).json({ ok: false, error: 'This invitation has expired.' })
+    }
+
+    if (![ROLES.CO_FOUNDER, ROLES.TEAM_MEMBER].includes(candidateInv.role)) {
+      return res.status(403).json({ ok: false, error: 'Unauthorized invitation role.' })
+    }
+
+    const pendingAccount = candidateInv.userId
+      ? await Admin.findById(candidateInv.userId)
+      : await Admin.findOne({ email: candidateInv.email })
+    if (
+      !pendingAccount ||
+      isProtectedSuperAdminDoc(pendingAccount) ||
+      pendingAccount.accountStatus !== ACCOUNT_STATUSES.PENDING
+    ) {
+      return res.status(409).json({
+        ok: false,
+        error: 'This pending account is no longer eligible for activation.',
+      })
+    }
+
+    // Atomically invalidate the one-time token so concurrent or replay requests fail cleanly
+    const claimedInv = await Invitation.findOneAndUpdate(
+      {
+        _id: candidateInv._id,
+        tokenHash,
+        status: { $in: [INVITATION_STATUSES.PENDING, INVITATION_STATUSES.DELIVERY_FAILED] },
+        expiresAt: { $gt: now },
+      },
+      {
+        $set: {
+          status: INVITATION_STATUSES.ACCEPTED,
+          acceptedAt: now,
+          tokenHash: '',
+        },
+      },
+      { returnDocument: 'after' },
+    )
+
+    if (!claimedInv) {
+      return res.status(410).json({
+        ok: false,
+        error: 'This invitation has already been used or expired.',
+      })
+    }
+
+    const { salt, passwordHash } = hashPassword(password)
+    pendingAccount.passwordSalt = salt
+    pendingAccount.passwordHash = passwordHash
+    pendingAccount.role = claimedInv.role
+    pendingAccount.accountStatus = ACCOUNT_STATUSES.ACTIVE
+    pendingAccount.active = true
+    pendingAccount.emailVerified = true
+    pendingAccount.passwordChangedAt = now
+    pendingAccount.sessionVersion = (pendingAccount.sessionVersion ?? 0) + 1
+    pendingAccount.tokenVersion = pendingAccount.sessionVersion
+    await pendingAccount.save()
+
+    // Send branded activation confirmation email (never includes password)
+    const confirmationEmail = buildActivationConfirmationEmail({
+      fullName: pendingAccount.fullName || pendingAccount.name || pendingAccount.email,
+      roleName: getRoleLabel(pendingAccount.role),
+      loginUrl: `${env.appUrl}/admin`,
+    })
+    await sendTransactionalEmail({
+      to: pendingAccount.email,
+      ...confirmationEmail,
+    })
+
+    await recordActivity({
+      action: 'Dashboard account activated via invitation',
+      detail: `${pendingAccount.email} (${getRoleLabel(pendingAccount.role)})`,
+      category: 'auth',
+      actor: pendingAccount.fullName || pendingAccount.name,
+    })
+
+    // Intentionally do NOT auto-issue an auth token — employee must sign in with their new password
+    return res.json({
+      ok: true,
+      activated: true,
+      email: pendingAccount.email,
+      message: 'Your account is now active. Please sign in with your email and new password.',
     })
   } catch (err) {
     return next(err)

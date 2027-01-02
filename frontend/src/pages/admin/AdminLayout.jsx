@@ -9,9 +9,10 @@ import {
   verifyAdmin2FA,
 } from '../../api.js'
 import SEO from '../../components/ui/SEO.jsx'
-import { PERMISSIONS, getRoleLabel, hasPermission } from '../../config/rbac.js'
+import { PERMISSIONS, getRoleLabel } from '../../config/rbac.js'
 import { brand } from '../../data.js'
 import { ADMIN_TOKEN_KEY, adminInputCls, formatAdminDate } from './adminUtils.js'
+import { PermissionsProvider, buildPermissionChecker } from './permissions/index.js'
 
 function NavIcon({ id, className = 'h-[18px] w-[18px]' }) {
   switch (id) {
@@ -107,9 +108,13 @@ const ROUTE_TITLES = {
 }
 
 export default function AdminLayout({ theme = 'dark', toggleTheme }) {
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const navigate = useNavigate()
   const notifRef = useRef(null)
+  const inviteQueryToken = useMemo(() => new URLSearchParams(search).get('invite') || '', [search])
+  const resetQueryEmail = useMemo(() => new URLSearchParams(search).get('reset') || '', [search])
+  const activatedParam = useMemo(() => new URLSearchParams(search).get('activated') === '1', [search])
+  const emailQueryParam = useMemo(() => new URLSearchParams(search).get('email') || '', [search])
   const [token, setToken] = useState(() => {
     if (typeof window === 'undefined') return ''
     return window.sessionStorage.getItem(ADMIN_TOKEN_KEY) || ''
@@ -124,8 +129,8 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
   const [banner, setBanner] = useState({ type: '', text: '' })
 
   // Direct login gate state when visiting any /admin/* route while signed out
-  const [loginStep, setLoginStep] = useState('login') // 'login' | '2fa' | 'forgot' | 'reset'
-  const [loginEmail, setLoginEmail] = useState('')
+  const [loginStep, setLoginStep] = useState(() => (resetQueryEmail ? 'reset' : 'login')) // 'login' | '2fa' | 'forgot' | 'reset'
+  const [loginEmail, setLoginEmail] = useState(() => resetQueryEmail || emailQueryParam)
   const [loginPassword, setLoginPassword] = useState('')
   const [tempToken, setTempToken] = useState('')
   const [twoFaCode, setTwoFaCode] = useState('')
@@ -133,15 +138,28 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
   const [resetNewPwd, setResetNewPwd] = useState('')
   const [loginBusy, setLoginBusy] = useState(false)
   const [loginError, setLoginError] = useState('')
-  const [loginNotice, setLoginNotice] = useState('')
+  const [loginNotice, setLoginNotice] = useState(() =>
+    activatedParam
+      ? 'Your account is now active. Sign in with your email and newly created password.'
+      : '',
+  )
 
-  const clearSession = useCallback(() => {
+  useEffect(() => {
+    if (inviteQueryToken && !token) {
+      navigate(`/admin/accept-invitation?token=${encodeURIComponent(inviteQueryToken)}`, {
+        replace: true,
+      })
+    }
+  }, [inviteQueryToken, token, navigate])
+
+  const clearSession = useCallback((reason = '') => {
     if (typeof window !== 'undefined') {
       window.sessionStorage.removeItem(ADMIN_TOKEN_KEY)
     }
     setToken('')
     setAdmin(null)
     setOverview(null)
+    if (reason) setLoginError(reason)
   }, [])
 
   const notify = useCallback((type, text) => {
@@ -189,19 +207,46 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
       })
       .catch((err) => {
         if (!alive) return
+        const msg = err.message || ''
         if (
-          err.message?.toLowerCase().includes('session') ||
-          err.message?.toLowerCase().includes('authentication')
+          /session|authentication|suspended|disabled|pending|valid role|expired/i.test(msg)
         ) {
-          clearSession()
+          clearSession(msg)
         } else {
-          setBanner({ type: 'error', text: err.message || 'Could not load dashboard data.' })
+          setBanner({ type: 'error', text: msg || 'Could not load dashboard data.' })
         }
       })
     return () => {
       alive = false
     }
   }, [token, clearSession])
+
+  // Refresh verified role & effective permissions live on route navigation or window focus
+  // so role changes or account suspension take effect immediately without stale UI state.
+  useEffect(() => {
+    if (!token) return undefined
+    let active = true
+    const syncPermissions = () => {
+      fetchAdminProfile(token)
+        .then((res) => {
+          if (active && res?.admin) setAdmin(res.admin)
+        })
+        .catch((err) => {
+          if (!active) return
+          const msg = err.message || ''
+          if (/session|authentication|suspended|disabled|pending|valid role|expired/i.test(msg)) {
+            clearSession(msg)
+          }
+        })
+    }
+
+    syncPermissions()
+    window.addEventListener('focus', syncPermissions)
+    return () => {
+      active = false
+      window.removeEventListener('focus', syncPermissions)
+    }
+  }, [token, pathname, clearSession])
 
   useEffect(() => {
     if (!sidebarOpen) return undefined
@@ -368,14 +413,14 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
     { id: 'security', to: '/admin/security', label: 'Security', permission: PERMISSIONS.SECURITY_SELF },
   ]
 
-  const navItems = admin?.role
-    ? allNavItems.filter((item) => hasPermission(admin.role, item.permission))
-    : allNavItems
-
-  const can = useCallback(
-    (permission) => hasPermission(admin?.role, permission),
-    [admin?.role],
+  const { can, canAny, canAll } = useMemo(
+    () => buildPermissionChecker(admin?.permissions),
+    [admin?.permissions],
   )
+
+  const navItems = admin?.permissions
+    ? allNavItems.filter((item) => can(item.permission))
+    : []
 
   if (!token) {
     return (
@@ -903,20 +948,24 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
                 </div>
               }
             >
-              <Outlet
-                context={{
-                  token,
-                  setSessionToken: setToken,
-                  clearSession,
-                  admin,
-                  can,
-                  overview,
-                  refreshData,
-                  notify,
-                  uploadedAssets,
-                  setUploadedAssets,
-                }}
-              />
+              <PermissionsProvider admin={admin}>
+                <Outlet
+                  context={{
+                    token,
+                    setSessionToken: setToken,
+                    clearSession,
+                    admin,
+                    can,
+                    canAny,
+                    canAll,
+                    overview,
+                    refreshData,
+                    notify,
+                    uploadedAssets,
+                    setUploadedAssets,
+                  }}
+                />
+              </PermissionsProvider>
             </Suspense>
           </div>
         </div>

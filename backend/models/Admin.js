@@ -58,6 +58,13 @@ const adminSchema = new mongoose.Schema(
       default: '',
       maxlength: 500,
     },
+    // Optional informational job title only — NEVER used for authorization
+    jobTitle: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: 80,
+    },
     invitedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Admin',

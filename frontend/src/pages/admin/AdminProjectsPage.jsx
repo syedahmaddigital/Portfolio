@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useOutletContext, useSearchParams } from 'react-router-dom'
-import { PERMISSIONS } from '../../config/rbac.js'
 import { adminProjectsApi } from '../../services/adminProjectsApi.js'
 import {
   PROJECT_CATEGORIES,
@@ -8,6 +7,7 @@ import {
   formatAdminDate,
   readFileAsDataUrl,
 } from './adminUtils.js'
+import { PERMISSIONS, ProtectedAction, usePermissions } from './permissions/index.js'
 import ProjectActionMenu from './projects/ProjectActionMenu.jsx'
 import {
   ConfirmDialog,
@@ -184,7 +184,8 @@ function LoadingSkeleton({ viewMode }) {
 }
 
 export default function AdminProjectsPage() {
-  const { token, can, refreshData, notify, setUploadedAssets } = useOutletContext()
+  const { token, refreshData, notify, setUploadedAssets } = useOutletContext()
+  const { can } = usePermissions()
   const [searchParams, setSearchParams] = useSearchParams()
 
   const canArchive = can(PERMISSIONS.PROJECTS_ARCHIVE)
@@ -771,13 +772,15 @@ export default function AdminProjectsPage() {
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={openCreateModal}
-            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-[9px] bg-brand px-4 text-[13.5px] font-semibold text-navy transition-colors hover:bg-[#47DEF2]"
-          >
-            <span>+ Add Project</span>
-          </button>
+          <ProtectedAction permission={PERMISSIONS.PROJECTS_WRITE}>
+            <button
+              type="button"
+              onClick={openCreateModal}
+              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-[9px] bg-brand px-4 text-[13.5px] font-semibold text-navy transition-colors hover:bg-[#47DEF2]"
+            >
+              <span>+ Add Project</span>
+            </button>
+          </ProtectedAction>
         </div>
       </div>
 
@@ -935,7 +938,9 @@ export default function AdminProjectsPage() {
               }}
               className="h-[34px] rounded-[8px] border border-line-strong bg-canvas px-2.5 text-[13px] text-foreground outline-none focus:border-brand"
             >
-              <option value="order">Display Order (Drag & Drop)</option>
+              <option value="order">
+                {canReorderProjects ? 'Display Order (Drag & Drop)' : 'Display Order'}
+              </option>
               <option value="newest">Newest First</option>
               <option value="oldest">Oldest First</option>
             </select>
@@ -976,14 +981,16 @@ export default function AdminProjectsPage() {
             {selectedIds.length} project{selectedIds.length === 1 ? '' : 's'} selected
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => requestBulkAction('publish')}
-              className="min-h-[34px] rounded-[8px] bg-brand px-3 text-[12.5px] font-semibold text-navy hover:bg-[#47DEF2]"
-            >
-              Bulk Publish
-            </button>
-            {canArchive && (
+            <ProtectedAction permission={PERMISSIONS.PROJECTS_PUBLISH}>
+              <button
+                type="button"
+                onClick={() => requestBulkAction('publish')}
+                className="min-h-[34px] rounded-[8px] bg-brand px-3 text-[12.5px] font-semibold text-navy hover:bg-[#47DEF2]"
+              >
+                Bulk Publish
+              </button>
+            </ProtectedAction>
+            <ProtectedAction permission={PERMISSIONS.PROJECTS_ARCHIVE}>
               <button
                 type="button"
                 onClick={() => requestBulkAction('archive')}
@@ -991,7 +998,7 @@ export default function AdminProjectsPage() {
               >
                 Bulk Archive
               </button>
-            )}
+            </ProtectedAction>
             <button
               type="button"
               onClick={() => setSelectedIds([])}
@@ -1202,20 +1209,38 @@ export default function AdminProjectsPage() {
                         </td>
 
                         <td className="px-2 py-3 align-middle whitespace-nowrap">
-                          <div className="inline-flex flex-nowrap items-center gap-1.5">
-                            <PlacementSwitch
-                              checked={Boolean(proj.featured)}
-                              disabled={isBusy || proj.status === 'archived' || !canFeature}
-                              label="Home"
-                              onToggle={() => handleToggleHomepage(proj)}
-                            />
-                            <PlacementSwitch
-                              checked={Boolean(proj.showInHeroSlider)}
-                              disabled={isBusy || proj.status === 'archived' || !canFeature}
-                              label="Hero"
-                              onToggle={() => handleToggleHeroSlider(proj)}
-                            />
-                          </div>
+                          {canFeature ? (
+                            <div className="inline-flex flex-nowrap items-center gap-1.5">
+                              <PlacementSwitch
+                                checked={Boolean(proj.featured)}
+                                disabled={isBusy || proj.status === 'archived'}
+                                label="Home"
+                                onToggle={() => handleToggleHomepage(proj)}
+                              />
+                              <PlacementSwitch
+                                checked={Boolean(proj.showInHeroSlider)}
+                                disabled={isBusy || proj.status === 'archived'}
+                                label="Hero"
+                                onToggle={() => handleToggleHeroSlider(proj)}
+                              />
+                            </div>
+                          ) : (
+                            <div className="inline-flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+                              {proj.featured && (
+                                <span className="rounded-full border border-brand/35 bg-brand/10 px-2 py-0.5 text-accent-text">
+                                  Homepage
+                                </span>
+                              )}
+                              {proj.showInHeroSlider && (
+                                <span className="rounded-full border border-indigo-400/35 bg-indigo-500/10 px-2 py-0.5 text-indigo-300 [html[data-theme='light']_&]:text-indigo-800">
+                                  Hero
+                                </span>
+                              )}
+                              {!proj.featured && !proj.showInHeroSlider && (
+                                <span className="text-secondary">Portfolio</span>
+                              )}
+                            </div>
+                          )}
                         </td>
 
                         <td
@@ -1384,45 +1409,62 @@ export default function AdminProjectsPage() {
                       </span>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <PlacementSwitch
-                          checked={Boolean(proj.featured)}
-                          disabled={isBusy || proj.status === 'archived' || !canFeature}
-                          label="Homepage"
-                          onToggle={() => handleToggleHomepage(proj)}
-                        />
-                        <PlacementSwitch
-                          checked={Boolean(proj.showInHeroSlider)}
-                          disabled={isBusy || proj.status === 'archived' || !canFeature}
-                          label="Hero Slider"
-                          onToggle={() => handleToggleHeroSlider(proj)}
-                        />
-                      </div>
+                    {(canFeature || canReorder || proj.featured || proj.showInHeroSlider) && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5">
+                        {canFeature ? (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <PlacementSwitch
+                              checked={Boolean(proj.featured)}
+                              disabled={isBusy || proj.status === 'archived'}
+                              label="Homepage"
+                              onToggle={() => handleToggleHomepage(proj)}
+                            />
+                            <PlacementSwitch
+                              checked={Boolean(proj.showInHeroSlider)}
+                              disabled={isBusy || proj.status === 'archived'}
+                              label="Hero Slider"
+                              onToggle={() => handleToggleHeroSlider(proj)}
+                            />
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+                            {proj.featured && (
+                              <span className="rounded-full border border-brand/35 bg-brand/10 px-2 py-0.5 text-accent-text">
+                                Featured on Homepage
+                              </span>
+                            )}
+                            {proj.showInHeroSlider && (
+                              <span className="rounded-full border border-indigo-400/35 bg-indigo-500/10 px-2 py-0.5 text-indigo-300 [html[data-theme='light']_&]:text-indigo-800">
+                                In Hero Slider
+                              </span>
+                            )}
+                          </div>
+                        )}
 
-                      {canReorder && (
-                        <div className="inline-flex items-center gap-1">
-                          <button
-                            type="button"
-                            disabled={index === 0 || reordering}
-                            aria-label={`Move ${proj.title} up`}
-                            onClick={() => moveProjectByIndex(index, index - 1)}
-                            className="grid h-7 w-7 place-content-center rounded-[6px] border border-line bg-canvas text-[11px] text-secondary hover:text-foreground disabled:opacity-30"
-                          >
-                            ↑
-                          </button>
-                          <button
-                            type="button"
-                            disabled={index === projects.length - 1 || reordering}
-                            aria-label={`Move ${proj.title} down`}
-                            onClick={() => moveProjectByIndex(index, index + 1)}
-                            className="grid h-7 w-7 place-content-center rounded-[6px] border border-line bg-canvas text-[11px] text-secondary hover:text-foreground disabled:opacity-30"
-                          >
-                            ↓
-                          </button>
-                        </div>
-                      )}
-                    </div>
+                        {canReorder && (
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={index === 0 || reordering}
+                              aria-label={`Move ${proj.title} up`}
+                              onClick={() => moveProjectByIndex(index, index - 1)}
+                              className="grid h-7 w-7 place-content-center rounded-[6px] border border-line bg-canvas text-[11px] text-secondary hover:text-foreground disabled:opacity-30"
+                            >
+                              ↑
+                            </button>
+                            <button
+                              type="button"
+                              disabled={index === projects.length - 1 || reordering}
+                              aria-label={`Move ${proj.title} down`}
+                              onClick={() => moveProjectByIndex(index, index + 1)}
+                              className="grid h-7 w-7 place-content-center rounded-[6px] border border-line bg-canvas text-[11px] text-secondary hover:text-foreground disabled:opacity-30"
+                            >
+                              ↓
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     <p className="text-[11.5px] text-secondary">
                       Updated {formatAdminDate(proj.updatedAt)}

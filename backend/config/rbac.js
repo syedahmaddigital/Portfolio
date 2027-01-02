@@ -229,6 +229,10 @@ export function hasPermission(role, permission) {
   return Array.isArray(perms) && perms.includes(permission)
 }
 
+export function getRoleLabel(role) {
+  return ROLE_METADATA[role]?.label || 'Team Member'
+}
+
 export function hasAllPermissions(role, permissions = []) {
   if (!isValidRole(role)) return false
   if (!Array.isArray(permissions) || permissions.length === 0) return false

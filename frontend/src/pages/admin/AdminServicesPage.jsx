@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useOutletContext } from 'react-router-dom'
-import { PERMISSIONS } from '../../config/rbac.js'
 import { adminServicesApi } from '../../services/adminServicesApi.js'
 import {
   SERVICE_ICON_OPTIONS,
@@ -11,6 +10,7 @@ import {
   limitWords,
   wordCountTone,
 } from './adminUtils.js'
+import { PERMISSIONS, usePermissions } from './permissions/index.js'
 import { ConfirmDialog } from './projects/ProjectModals.jsx'
 import { ServiceIcon } from './services/ServiceIcons.jsx'
 import { useModalLock } from './useModalLock.js'
@@ -655,7 +655,8 @@ function CategoryFormModal({ open, editing, form, setForm, busy, onSubmit, onClo
 }
 
 export default function AdminServicesPage() {
-  const { token, can, refreshData, notify } = useOutletContext()
+  const { token, refreshData, notify } = useOutletContext()
+  const { can } = usePermissions()
   const canDelete = can(PERMISSIONS.SERVICES_DELETE)
 
   const [activeView, setActiveView] = useState('services')

@@ -5,7 +5,6 @@ import {
   deleteAdminInquiry,
   patchAdminInquiry,
 } from '../../api.js'
-import { PERMISSIONS } from '../../config/rbac.js'
 import { brand } from '../../data.js'
 import {
   WORD_LIMITS,
@@ -17,6 +16,7 @@ import {
   statusLabel,
   wordCountTone,
 } from './adminUtils.js'
+import { PERMISSIONS, usePermissions } from './permissions/index.js'
 import { ConfirmDialog } from './projects/ProjectModals.jsx'
 
 const PIPELINE_STEPS = [
@@ -719,8 +719,9 @@ function InquiryDetailPanel({
 }
 
 export default function AdminInquiriesPage() {
-  const { token, can, overview, refreshData, notify } = useOutletContext()
-  const canDeleteInquiries = typeof can === 'function' ? can(PERMISSIONS.INQUIRIES_DELETE) : true
+  const { token, overview, refreshData, notify } = useOutletContext()
+  const { can } = usePermissions()
+  const canDeleteInquiries = can(PERMISSIONS.INQUIRIES_DELETE)
   const [searchParams, setSearchParams] = useSearchParams()
 
   const rawParamStatus = (searchParams.get('status') || 'all').toLowerCase()

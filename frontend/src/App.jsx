@@ -52,6 +52,7 @@ const NotFoundPage = lazy(() =>
   import('./pages/LegalAndNotFoundPages.jsx').then((m) => ({ default: m.NotFoundPage })),
 )
 const AdminLayout = lazy(() => import('./pages/admin/AdminLayout.jsx'))
+const AcceptInvitationPage = lazy(() => import('./pages/admin/AcceptInvitationPage.jsx'))
 const AdminOverviewPage = lazy(() => import('./pages/admin/AdminOverviewPage.jsx'))
 const AdminHomepagePage = lazy(() => import('./pages/admin/AdminHomepagePage.jsx'))
 const AdminInquiriesPage = lazy(() => import('./pages/admin/AdminInquiriesPage.jsx'))
@@ -488,6 +489,10 @@ export default function App() {
             <Route
               path="/cookie-policy"
               element={<LegalPage pageKey="cookie-policy" legalConfig={siteConfig?.legal?.cookiePolicy} />}
+            />
+            <Route
+              path="/admin/accept-invitation"
+              element={<AcceptInvitationPage />}
             />
             <Route
               path="/admin"

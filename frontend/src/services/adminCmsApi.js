@@ -144,6 +144,35 @@ export const adminSecurityApi = {
       fallbackError: 'Could not create admin user.',
     })
   },
+  sendInvitation(token, payload) {
+    return requestJson(`${API}/api/admin/security/invitations`, {
+      method: 'POST',
+      token,
+      body: payload,
+      fallbackError: 'Could not send invitation.',
+    })
+  },
+  resendInvitation(token, id) {
+    return requestJson(`${API}/api/admin/security/invitations/${encodeURIComponent(id)}/resend`, {
+      method: 'POST',
+      token,
+      fallbackError: 'Could not resend invitation.',
+    })
+  },
+  revokeInvitation(token, id) {
+    return requestJson(`${API}/api/admin/security/invitations/${encodeURIComponent(id)}/revoke`, {
+      method: 'POST',
+      token,
+      fallbackError: 'Could not revoke invitation.',
+    })
+  },
+  sendUserPasswordReset(token, id) {
+    return requestJson(`${API}/api/admin/security/users/${encodeURIComponent(id)}/send-reset`, {
+      method: 'POST',
+      token,
+      fallbackError: 'Could not send password reset link.',
+    })
+  },
   updateUser(token, id, payload) {
     return requestJson(`${API}/api/admin/security/users/${encodeURIComponent(id)}`, {
       method: 'PATCH',

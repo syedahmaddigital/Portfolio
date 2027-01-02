@@ -1,7 +1,9 @@
 import { Router } from 'express'
 import {
+  acceptInvitation,
   completePasswordReset,
   getAdminProfile,
+  getInvitationDetails,
   loginAdmin,
   requestPasswordReset,
   updateAdminPassword,
@@ -23,6 +25,8 @@ router.post('/login', loginRateLimiter, loginAdmin)
 router.post('/login/2fa', loginRateLimiter, verifyAdmin2FA)
 router.post('/forgot-password', loginRateLimiter, requestPasswordReset)
 router.post('/reset-password', loginRateLimiter, completePasswordReset)
+router.get('/invitations/:token', loginRateLimiter, getInvitationDetails)
+router.post('/invitations/accept', loginRateLimiter, acceptInvitation)
 router.get('/me', requireAdminAuth, getAdminProfile)
 router.patch('/profile', requireAdminAuth, updateOwnProfile)
 router.patch('/password', requireAdminAuth, updateAdminPassword)

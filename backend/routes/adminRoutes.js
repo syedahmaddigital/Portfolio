@@ -42,14 +42,18 @@ import {
 } from '../controllers/mediaController.js'
 import {
   createAdminUser,
+  createInvitation,
   deleteAdminUser,
   disableAdmin2FA,
   downloadDatabaseBackup,
   enableAdmin2FA,
   getSecurityOverview,
   logoutAllDevices,
+  resendInvitation,
   revokeAdminUserSessions,
+  revokeInvitation,
   runDatabaseHealthCheck,
+  sendUserPasswordResetLink,
   setupAdmin2FA,
   updateAdminUser,
   updateGlobalSecuritySettings,
@@ -66,8 +70,15 @@ import {
   requirePermission,
   requireSuperAdmin,
 } from '../middleware/authMiddleware.js'
+import { createRateLimiter } from '../middleware/rateLimit.js'
 
 const router = Router()
+
+const invitationRateLimiter = createRateLimiter({
+  windowMs: 15 * 60_000,
+  maxRequests: 25,
+  message: 'Too many invitation requests. Please wait a few minutes and try again.',
+})
 
 // Every admin route requires a live MongoDB-verified Active user with a valid role
 router.use(requireAdminAuth)
@@ -224,12 +235,39 @@ router.post(
   requirePermission(PERMISSIONS.USERS_INVITE),
   createAdminUser,
 )
+router.post(
+  '/security/invitations',
+  invitationRateLimiter,
+  requireSuperAdmin,
+  requirePermission(PERMISSIONS.USERS_INVITE, PERMISSIONS.INVITATIONS_MANAGE),
+  createInvitation,
+)
+router.post(
+  '/security/invitations/:id/resend',
+  invitationRateLimiter,
+  requireSuperAdmin,
+  requirePermission(PERMISSIONS.INVITATIONS_MANAGE),
+  resendInvitation,
+)
+router.post(
+  '/security/invitations/:id/revoke',
+  requireSuperAdmin,
+  requirePermission(PERMISSIONS.INVITATIONS_MANAGE),
+  revokeInvitation,
+)
 router.patch(
   '/security/users/:id',
   requireSuperAdmin,
   requireAnyPermission(PERMISSIONS.USERS_CHANGE_ROLE, PERMISSIONS.USERS_MANAGE_STATUS),
   protectSuperAdminTarget,
   updateAdminUser,
+)
+router.post(
+  '/security/users/:id/send-reset',
+  requireSuperAdmin,
+  requirePermission(PERMISSIONS.USERS_MANAGE_STATUS),
+  protectSuperAdminTarget,
+  sendUserPasswordResetLink,
 )
 router.post(
   '/security/users/:id/revoke-sessions',

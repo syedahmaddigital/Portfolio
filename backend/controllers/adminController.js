@@ -235,8 +235,16 @@ export async function getAdminOverview(req, res, next) {
       })
     }
 
-    const canViewAllAudit = hasPermission(req.admin?.role, PERMISSIONS.SECURITY_AUDIT_LOGS)
-    const canViewDbStatus = hasPermission(req.admin?.role, PERMISSIONS.DB_STATUS)
+    const role = req.admin?.role
+    const canReadInquiries = hasPermission(role, PERMISSIONS.INQUIRIES_READ)
+    const canReadProjects = hasPermission(role, PERMISSIONS.PROJECTS_READ)
+    const canReadTeam = hasPermission(role, PERMISSIONS.TEAM_READ)
+    const canReadServices = hasPermission(role, PERMISSIONS.SERVICES_READ)
+    const canReadBlogs = hasPermission(role, PERMISSIONS.BLOGS_READ)
+    const canViewAllAudit = hasPermission(role, PERMISSIONS.SECURITY_AUDIT_LOGS)
+    const canViewOwnHistory = hasPermission(role, PERMISSIONS.SECURITY_OWN_HISTORY)
+    const canViewDbStatus = hasPermission(role, PERMISSIONS.DB_STATUS)
+
     const activityFilter = canViewAllAudit
       ? {}
       : {
@@ -264,46 +272,69 @@ export async function getAdminOverview(req, res, next) {
       recentActivities,
       monthlyInquiries,
     ] = await Promise.all([
-      Message.find().sort({ createdAt: -1 }).limit(200).lean(),
-      Message.countDocuments({ isSpam: { $ne: true }, status: { $ne: 'spam' } }),
-      Message.countDocuments({
-        isSpam: { $ne: true },
-        $or: [{ status: 'new' }, { status: { $exists: false } }],
-      }),
-      Message.countDocuments({ status: { $in: ['won', 'converted'] } }),
-      Message.countDocuments({ $or: [{ isSpam: true }, { status: 'spam' }] }),
-      Project.find().sort({ order: 1, createdAt: -1 }).lean(),
-      Project.countDocuments(),
-      Project.countDocuments({ featured: true }),
-      TeamMember.find().sort({ order: 1, createdAt: 1 }).lean(),
-      TeamMember.countDocuments(),
-      ServiceItem.countDocuments({ published: { $ne: false } }),
-      BlogPost.find().sort({ updatedAt: -1 }).lean(),
-      BlogPost.countDocuments(),
-      BlogPost.countDocuments({ status: 'published' }),
-      ActivityLog.find(activityFilter).sort({ createdAt: -1 }).limit(12).lean(),
-      buildMonthlyInquiries(6),
+      canReadInquiries ? Message.find().sort({ createdAt: -1 }).limit(200).lean() : Promise.resolve([]),
+      canReadInquiries
+        ? Message.countDocuments({ isSpam: { $ne: true }, status: { $ne: 'spam' } })
+        : Promise.resolve(null),
+      canReadInquiries
+        ? Message.countDocuments({
+            isSpam: { $ne: true },
+            $or: [{ status: 'new' }, { status: { $exists: false } }],
+          })
+        : Promise.resolve(null),
+      canReadInquiries
+        ? Message.countDocuments({ status: { $in: ['won', 'converted'] } })
+        : Promise.resolve(null),
+      canReadInquiries
+        ? Message.countDocuments({ $or: [{ isSpam: true }, { status: 'spam' }] })
+        : Promise.resolve(null),
+      canReadProjects ? Project.find().sort({ order: 1, createdAt: -1 }).lean() : Promise.resolve([]),
+      canReadProjects ? Project.countDocuments() : Promise.resolve(null),
+      canReadProjects ? Project.countDocuments({ featured: true }) : Promise.resolve(null),
+      canReadTeam ? TeamMember.find().sort({ order: 1, createdAt: 1 }).lean() : Promise.resolve([]),
+      canReadTeam ? TeamMember.countDocuments() : Promise.resolve(null),
+      canReadServices
+        ? ServiceItem.countDocuments({ published: { $ne: false } })
+        : Promise.resolve(null),
+      canReadBlogs ? BlogPost.find().sort({ updatedAt: -1 }).lean() : Promise.resolve([]),
+      canReadBlogs ? BlogPost.countDocuments() : Promise.resolve(null),
+      canReadBlogs ? BlogPost.countDocuments({ status: 'published' }) : Promise.resolve(null),
+      canViewAllAudit || canViewOwnHistory
+        ? ActivityLog.find(activityFilter).sort({ createdAt: -1 }).limit(12).lean()
+        : Promise.resolve([]),
+      canReadInquiries ? buildMonthlyInquiries(6) : Promise.resolve([]),
     ])
+
+    const stats = {}
+    if (canReadInquiries) {
+      stats.messagesCount = messagesCount
+      stats.newMessagesCount = newMessagesCount
+      stats.convertedClientsCount = convertedClientsCount
+      stats.spamCount = spamCount
+    }
+    if (canReadProjects) {
+      stats.projectsCount = projectsCount
+      stats.featuredCount = featuredCount
+    }
+    if (canReadTeam) {
+      stats.teamCount = teamCount
+    }
+    if (canReadServices) {
+      stats.servicesCount = liveServicesCount || PUBLISHED_SERVICES_COUNT
+    }
+    if (canReadBlogs) {
+      stats.blogsCount = blogsCount
+      stats.publishedBlogsCount = publishedBlogsCount
+    }
 
     return res.json({
       ok: true,
+      activityScope: canViewAllAudit ? 'all' : canViewOwnHistory ? 'own' : 'none',
       system: {
-        db: canViewDbStatus ? dbInfo.state : 'restricted',
-        database: canViewDbStatus ? dbInfo.database : null,
+        ...(canViewDbStatus ? { db: dbInfo.state, database: dbInfo.database } : {}),
         cloudinary: isCloudinaryConfigured() ? 'configured' : 'not_configured',
       },
-      stats: {
-        messagesCount,
-        newMessagesCount,
-        convertedClientsCount,
-        spamCount,
-        projectsCount,
-        featuredCount,
-        teamCount,
-        servicesCount: liveServicesCount || PUBLISHED_SERVICES_COUNT,
-        blogsCount,
-        publishedBlogsCount,
-      },
+      stats,
       monthlyInquiries,
       messages: messages.map(serializeMessage),
       projects: projects.map(serializeProject),

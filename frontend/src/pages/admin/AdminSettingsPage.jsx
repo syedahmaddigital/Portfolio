@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import { PERMISSIONS } from '../../config/rbac.js'
 import { adminMediaApi, adminSiteConfigApi, broadcastSiteSync } from '../../services/adminCmsApi.js'
 import {
   WORD_LIMITS,
@@ -11,6 +10,14 @@ import {
   wordCountTone,
 } from './adminUtils.js'
 import RichTextEditor from './blogs/RichTextEditor.jsx'
+import {
+  PERMISSIONS,
+  ProtectedAction,
+  ReadOnlyField,
+  ReadOnlySection,
+  ViewOnlyBadge,
+  usePermissions,
+} from './permissions/index.js'
 
 const SOCIAL_FIELDS = [
   { key: 'linkedin', label: 'LinkedIn', placeholder: 'https://www.linkedin.com/in/...' },
@@ -72,8 +79,9 @@ function DocIcon({ className = 'h-4 w-4' }) {
 }
 
 export default function AdminSettingsPage() {
-  const { token, can, refreshData, notify } = useOutletContext()
-  const canEditSettings = typeof can === 'function' ? can(PERMISSIONS.SETTINGS_WRITE) : true
+  const { token, refreshData, notify } = useOutletContext()
+  const { can } = usePermissions()
+  const canEditSettings = can(PERMISSIONS.SETTINGS_WRITE)
   const [activeTab, setActiveTab] = useState('brand') // 'brand' | 'socials' | 'maintenance' | 'legal'
   const [activeLegalKey, setActiveLegalKey] = useState('privacyPolicy')
   const [loading, setLoading] = useState(true)
@@ -236,6 +244,7 @@ export default function AdminSettingsPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            {!canEditSettings && <ViewOnlyBadge />}
             <span
               className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-semibold ${
                 settings.maintenanceMode
@@ -251,7 +260,7 @@ export default function AdminSettingsPage() {
               <span>{settings.maintenanceMode ? 'Maintenance ON' : 'Website Live'}</span>
             </span>
 
-            {canEditSettings && (
+            <ProtectedAction permission={PERMISSIONS.SETTINGS_WRITE}>
               <button
                 type="button"
                 onClick={handleSave}
@@ -260,14 +269,9 @@ export default function AdminSettingsPage() {
               >
                 {saving ? 'Saving...' : 'Save Changes'}
               </button>
-            )}
+            </ProtectedAction>
           </div>
         </div>
-        {!canEditSettings && (
-          <div className="mt-4 rounded-[10px] border border-amber-400/35 bg-amber-500/10 px-3.5 py-2.5 text-[12.5px] text-amber-300 [html[data-theme='light']_&]:text-amber-800">
-            Read-only mode — Team Members can view Website Settings, while <strong>Super Admin</strong> and <strong>Co-Founder</strong> can update Brand, Social Links, Maintenance Mode, and Legal Pages.
-          </div>
-        )}
       </section>
 
       {/* Modern Segmented Icon Tabs */}
@@ -315,16 +319,57 @@ export default function AdminSettingsPage() {
 
       {/* TAB 1: BRAND & CONTACT */}
       {activeTab === 'brand' && (
-        <form onSubmit={handleSave} className="space-y-6">
+        <div className="space-y-6">
           {/* Card 1: Agency Identity & Visual Assets */}
-          <div className="space-y-5 rounded-[14px] border border-line bg-surface p-5 sm:p-6">
-            <div>
-              <h3 className="font-display text-[16.5px] font-bold text-foreground">Agency Identity</h3>
-              <p className="mt-0.5 text-[12.5px] text-secondary">
-                Controls your brand name, navbar logo, and browser tab favicon across the live site.
-              </p>
-            </div>
+          <ReadOnlySection
+            permission={PERMISSIONS.SETTINGS_WRITE}
+            title="Agency Identity"
+            description="Controls your brand name, navbar logo, and browser tab favicon across the live site."
+            readOnly={
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <ReadOnlyField label="Agency Full Name" value={settings.agencyName} />
+                <ReadOnlyField label="Navbar Brand Name" value={settings.shortName} />
 
+                <div className="rounded-[11px] border border-line bg-canvas/55 p-3.5">
+                  <span className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-secondary">
+                    Agency Logo
+                  </span>
+                  <div className="mt-2.5 flex items-center gap-3">
+                    <div className="grid h-12 w-12 shrink-0 place-content-center rounded-[10px] border border-line bg-[#080F1C] p-1.5">
+                      <img
+                        src={settings.logo || '/sa-logo.png'}
+                        alt="Agency logo"
+                        className="h-full w-full object-contain"
+                      />
+                    </div>
+                    <div className="text-[12px] text-secondary">
+                      <p className="font-semibold text-foreground">Primary Mark</p>
+                      <p>Active brand logo</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-[11px] border border-line bg-canvas/55 p-3.5">
+                  <span className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-secondary">
+                    Browser Favicon
+                  </span>
+                  <div className="mt-2.5 flex items-center gap-3">
+                    <div className="grid h-12 w-12 shrink-0 place-content-center rounded-[10px] border border-line bg-[#080F1C] p-2">
+                      <img
+                        src={settings.favicon || '/sa-logo.png'}
+                        alt="Browser favicon"
+                        className="h-full w-full object-contain"
+                      />
+                    </div>
+                    <div className="text-[12px] text-secondary">
+                      <p className="font-semibold text-foreground">Tab Icon</p>
+                      <p>Active browser favicon</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            }
+          >
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="set-agency-name" className="mb-1.5 block text-[12.5px] font-medium text-foreground">
@@ -416,73 +461,160 @@ export default function AdminSettingsPage() {
                 </div>
               </div>
             </div>
-          </div>
+          </ReadOnlySection>
 
           {/* Card 2: Contact Details & Hours */}
-          <div className="space-y-5 rounded-[14px] border border-line bg-surface p-5 sm:p-6">
-            <div>
-              <h3 className="font-display text-[16.5px] font-bold text-foreground">Contact Channels &amp; Office</h3>
-              <p className="mt-0.5 text-[12.5px] text-secondary">
-                Displayed in the footer, consultation pages, and maintenance notice.
-              </p>
+          <ReadOnlySection
+            permission={PERMISSIONS.SETTINGS_WRITE}
+            title="Contact Channels & Office"
+            description="Displayed in the footer, consultation pages, and maintenance notice."
+            readOnly={
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <ReadOnlyField label="WhatsApp Number" value={settings.whatsappNumber} />
+                <ReadOnlyField label="Business Email" value={settings.email} />
+                <ReadOnlyField label="Office Address / Location" value={settings.officeAddress} />
+                <ReadOnlyField label="Working Hours" value={settings.workingHours} />
+              </div>
+            }
+          >
+            <form onSubmit={handleSave} className="space-y-5">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="set-whatsapp" className="mb-1.5 block text-[12.5px] font-medium text-foreground">
+                    WhatsApp Number
+                  </label>
+                  <input
+                    id="set-whatsapp"
+                    type="text"
+                    value={settings.whatsappNumber || ''}
+                    onChange={(e) => setSettings((s) => ({ ...s, whatsappNumber: e.target.value }))}
+                    placeholder="+92 318 6887951"
+                    className={adminInputCls}
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="set-email" className="mb-1.5 block text-[12.5px] font-medium text-foreground">
+                    Business Email
+                  </label>
+                  <input
+                    id="set-email"
+                    type="email"
+                    value={settings.email || ''}
+                    onChange={(e) => setSettings((s) => ({ ...s, email: e.target.value }))}
+                    placeholder="syedahmaddigital@gmail.com"
+                    className={adminInputCls}
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="set-address" className="mb-1.5 block text-[12.5px] font-medium text-foreground">
+                    Office Address / Location
+                  </label>
+                  <input
+                    id="set-address"
+                    type="text"
+                    value={settings.officeAddress || ''}
+                    onChange={(e) => setSettings((s) => ({ ...s, officeAddress: e.target.value }))}
+                    placeholder="Multan, Pakistan"
+                    className={adminInputCls}
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="set-hours" className="mb-1.5 block text-[12.5px] font-medium text-foreground">
+                    Working Hours
+                  </label>
+                  <input
+                    id="set-hours"
+                    type="text"
+                    value={settings.workingHours || ''}
+                    onChange={(e) => setSettings((s) => ({ ...s, workingHours: e.target.value }))}
+                    placeholder="Mon – Sat · 10:00 AM – 8:00 PM (PKT)"
+                    className={adminInputCls}
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end border-t border-line pt-4">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="min-h-[40px] rounded-[9px] bg-brand px-5 text-[13.5px] font-semibold text-navy hover:bg-[#47DEF2] disabled:opacity-55"
+                >
+                  {saving ? 'Saving...' : 'Save Brand & Contact Settings'}
+                </button>
+              </div>
+            </form>
+          </ReadOnlySection>
+        </div>
+      )}
+
+      {/* TAB 2: SOCIAL MEDIA LINKS */}
+      {activeTab === 'socials' && (
+        <ReadOnlySection
+          permission={PERMISSIONS.SETTINGS_WRITE}
+          title="Social Media Profiles"
+          description="Connected profiles appear in your website footer. Leave any unused platform empty to hide it."
+          headerRight={
+            <span className="rounded-md border border-line bg-canvas px-2.5 py-1 text-[12px] font-semibold text-secondary">
+              {activeSocialCount} / {SOCIAL_FIELDS.length} connected
+            </span>
+          }
+          readOnly={
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              {SOCIAL_FIELDS.map((item) => {
+                const val = settings.socials?.[item.key] || ''
+                return (
+                  <ReadOnlyField
+                    key={item.key}
+                    label={item.label}
+                    value={val}
+                    href={val.trim() ? val : ''}
+                    emptyText="Not connected"
+                  />
+                )
+              })}
             </div>
-
+          }
+        >
+          <form onSubmit={handleSave} className="space-y-5">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label htmlFor="set-whatsapp" className="mb-1.5 block text-[12.5px] font-medium text-foreground">
-                  WhatsApp Number
-                </label>
-                <input
-                  id="set-whatsapp"
-                  type="text"
-                  value={settings.whatsappNumber || ''}
-                  onChange={(e) => setSettings((s) => ({ ...s, whatsappNumber: e.target.value }))}
-                  placeholder="+92 318 6887951"
-                  className={adminInputCls}
-                />
-              </div>
-
-              <div>
-                <label htmlFor="set-email" className="mb-1.5 block text-[12.5px] font-medium text-foreground">
-                  Business Email
-                </label>
-                <input
-                  id="set-email"
-                  type="email"
-                  value={settings.email || ''}
-                  onChange={(e) => setSettings((s) => ({ ...s, email: e.target.value }))}
-                  placeholder="syedahmaddigital@gmail.com"
-                  className={adminInputCls}
-                />
-              </div>
-
-              <div>
-                <label htmlFor="set-address" className="mb-1.5 block text-[12.5px] font-medium text-foreground">
-                  Office Address / Location
-                </label>
-                <input
-                  id="set-address"
-                  type="text"
-                  value={settings.officeAddress || ''}
-                  onChange={(e) => setSettings((s) => ({ ...s, officeAddress: e.target.value }))}
-                  placeholder="Multan, Pakistan"
-                  className={adminInputCls}
-                />
-              </div>
-
-              <div>
-                <label htmlFor="set-hours" className="mb-1.5 block text-[12.5px] font-medium text-foreground">
-                  Working Hours
-                </label>
-                <input
-                  id="set-hours"
-                  type="text"
-                  value={settings.workingHours || ''}
-                  onChange={(e) => setSettings((s) => ({ ...s, workingHours: e.target.value }))}
-                  placeholder="Mon – Sat · 10:00 AM – 8:00 PM (PKT)"
-                  className={adminInputCls}
-                />
-              </div>
+              {SOCIAL_FIELDS.map((item) => {
+                const val = settings.socials?.[item.key] || ''
+                return (
+                  <div key={item.key} className="rounded-[11px] border border-line bg-canvas/50 p-3.5">
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <label htmlFor={`social-${item.key}`} className="text-[12.5px] font-semibold text-foreground">
+                        {item.label}
+                      </label>
+                      {val.trim() && (
+                        <a
+                          href={val}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-[11.5px] font-semibold text-accent-text hover:underline"
+                        >
+                          Test ↗
+                        </a>
+                      )}
+                    </div>
+                    <input
+                      id={`social-${item.key}`}
+                      type="url"
+                      value={val}
+                      onChange={(e) =>
+                        setSettings((s) => ({
+                          ...s,
+                          socials: { ...(s.socials || {}), [item.key]: e.target.value },
+                        }))
+                      }
+                      placeholder={item.placeholder}
+                      className={adminInputCls}
+                    />
+                  </div>
+                )
+              })}
             </div>
 
             <div className="flex justify-end border-t border-line pt-4">
@@ -491,177 +623,148 @@ export default function AdminSettingsPage() {
                 disabled={saving}
                 className="min-h-[40px] rounded-[9px] bg-brand px-5 text-[13.5px] font-semibold text-navy hover:bg-[#47DEF2] disabled:opacity-55"
               >
-                {saving ? 'Saving...' : 'Save Brand & Contact Settings'}
+                {saving ? 'Saving...' : 'Save Social Links'}
               </button>
             </div>
-          </div>
-        </form>
-      )}
-
-      {/* TAB 2: SOCIAL MEDIA LINKS */}
-      {activeTab === 'socials' && (
-        <form onSubmit={handleSave} className="space-y-5 rounded-[14px] border border-line bg-surface p-5 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="font-display text-[16.5px] font-bold text-foreground">Social Media Profiles</h3>
-              <p className="mt-0.5 text-[12.5px] text-secondary">
-                Connected profiles appear in your website footer. Leave any unused platform empty to hide it.
-              </p>
-            </div>
-            <span className="rounded-md border border-line bg-canvas px-2.5 py-1 text-[12px] font-semibold text-secondary">
-              {activeSocialCount} / {SOCIAL_FIELDS.length} connected
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {SOCIAL_FIELDS.map((item) => {
-              const val = settings.socials?.[item.key] || ''
-              return (
-                <div key={item.key} className="rounded-[11px] border border-line bg-canvas/50 p-3.5">
-                  <div className="mb-1.5 flex items-center justify-between gap-2">
-                    <label htmlFor={`social-${item.key}`} className="text-[12.5px] font-semibold text-foreground">
-                      {item.label}
-                    </label>
-                    {val.trim() && (
-                      <a
-                        href={val}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-[11.5px] font-semibold text-accent-text hover:underline"
-                      >
-                        Test ↗
-                      </a>
-                    )}
-                  </div>
-                  <input
-                    id={`social-${item.key}`}
-                    type="url"
-                    value={val}
-                    onChange={(e) =>
-                      setSettings((s) => ({
-                        ...s,
-                        socials: { ...(s.socials || {}), [item.key]: e.target.value },
-                      }))
-                    }
-                    placeholder={item.placeholder}
-                    className={adminInputCls}
-                  />
-                </div>
-              )
-            })}
-          </div>
-
-          <div className="flex justify-end border-t border-line pt-4">
-            <button
-              type="submit"
-              disabled={saving}
-              className="min-h-[40px] rounded-[9px] bg-brand px-5 text-[13.5px] font-semibold text-navy hover:bg-[#47DEF2] disabled:opacity-55"
-            >
-              {saving ? 'Saving...' : 'Save Social Links'}
-            </button>
-          </div>
-        </form>
+          </form>
+        </ReadOnlySection>
       )}
 
       {/* TAB 3: MAINTENANCE MODE WITH LIVE MINI PREVIEW */}
       {activeTab === 'maintenance' && (
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-          <form
-            onSubmit={handleSave}
+          <ReadOnlySection
+            permission={PERMISSIONS.SETTINGS_WRITE}
+            title="Public Maintenance Mode"
+            description="Controls whether public visitors see a scheduled maintenance screen while /admin stays accessible."
             className="space-y-5 rounded-[14px] border border-line bg-surface p-5 sm:p-6 lg:col-span-7"
-          >
-            <div
-              className={`flex items-center justify-between gap-4 rounded-[12px] border p-4 transition-colors ${
-                settings.maintenanceMode
-                  ? 'border-amber-400/45 bg-amber-500/10'
-                  : 'border-line bg-canvas/60'
-              }`}
-            >
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="font-display text-[16px] font-bold text-foreground">
-                    Public Maintenance Mode
-                  </h3>
+            readOnly={
+              <div className="space-y-4">
+                <div
+                  className={`flex items-center justify-between gap-3 rounded-[11px] border px-4 py-3.5 ${
+                    settings.maintenanceMode
+                      ? 'border-amber-400/40 bg-amber-500/10'
+                      : 'border-emerald-400/30 bg-emerald-500/8'
+                  }`}
+                >
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-secondary">
+                      Current Status
+                    </p>
+                    <p className="mt-0.5 text-[14px] font-bold text-foreground">
+                      {settings.maintenanceMode ? 'Maintenance Mode Enabled' : 'Off · Website Live'}
+                    </p>
+                  </div>
                   <span
-                    className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider ${
                       settings.maintenanceMode
                         ? 'border-amber-400/45 bg-amber-500/15 text-amber-300 [html[data-theme="light"]_&]:text-amber-800'
                         : 'border-emerald-400/35 bg-emerald-500/10 text-emerald-300 [html[data-theme="light"]_&]:text-emerald-800'
                     }`}
                   >
-                    {settings.maintenanceMode ? 'Active' : 'Off · Site Live'}
+                    {settings.maintenanceMode ? 'Active' : 'Live'}
                   </span>
                 </div>
-                <p className="mt-1 text-[12.5px] leading-relaxed text-secondary">
-                  Toggle auto-saves instantly. Public visitors see the maintenance notice while <code>/admin</code> stays accessible to you.
-                </p>
-              </div>
 
-              <button
-                type="button"
-                role="switch"
-                aria-checked={Boolean(settings.maintenanceMode)}
-                aria-label="Toggle public maintenance mode"
-                disabled={saving || !canEditSettings}
-                onClick={handleToggleMaintenance}
-                className={`relative inline-flex h-7 w-13 shrink-0 items-center rounded-full border transition-colors disabled:opacity-55 ${
-                  settings.maintenanceMode ? 'border-amber-400 bg-amber-400' : 'border-line-strong bg-surface'
+                <ReadOnlyField label="Maintenance Headline" value={settings.maintenanceHeading} />
+                <ReadOnlyField label="Maintenance Message" value={settings.maintenanceMessage} />
+              </div>
+            }
+          >
+            <form onSubmit={handleSave} className="space-y-5">
+              <div
+                className={`flex items-center justify-between gap-4 rounded-[12px] border p-4 transition-colors ${
+                  settings.maintenanceMode
+                    ? 'border-amber-400/45 bg-amber-500/10'
+                    : 'border-line bg-canvas/60'
                 }`}
               >
-                <span
-                  className={`inline-block h-5 w-5 rounded-full transition-transform ${
-                    settings.maintenanceMode ? 'translate-x-6.5 bg-navy' : 'translate-x-1 bg-secondary'
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-display text-[15px] font-bold text-foreground">
+                      Toggle Public Maintenance Screen
+                    </p>
+                    <span
+                      className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                        settings.maintenanceMode
+                          ? 'border-amber-400/45 bg-amber-500/15 text-amber-300 [html[data-theme="light"]_&]:text-amber-800'
+                          : 'border-emerald-400/35 bg-emerald-500/10 text-emerald-300 [html[data-theme="light"]_&]:text-emerald-800'
+                      }`}
+                    >
+                      {settings.maintenanceMode ? 'Active' : 'Off · Site Live'}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[12.5px] leading-relaxed text-secondary">
+                    Toggle auto-saves instantly. Public visitors see the maintenance notice while <code>/admin</code> stays accessible to you.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(settings.maintenanceMode)}
+                  aria-label="Toggle public maintenance mode"
+                  disabled={saving}
+                  onClick={handleToggleMaintenance}
+                  className={`relative inline-flex h-7 w-13 shrink-0 items-center rounded-full border transition-colors disabled:opacity-55 ${
+                    settings.maintenanceMode ? 'border-amber-400 bg-amber-400' : 'border-line-strong bg-surface'
                   }`}
-                />
-              </button>
-            </div>
-
-            <div>
-              <label htmlFor="maint-heading" className="mb-1.5 block text-[12.5px] font-medium text-foreground">
-                Maintenance Headline
-              </label>
-              <input
-                id="maint-heading"
-                type="text"
-                value={settings.maintenanceHeading || ''}
-                onChange={(e) => setSettings((s) => ({ ...s, maintenanceHeading: e.target.value }))}
-                className={adminInputCls}
-              />
-            </div>
-
-            <div>
-              <div className="mb-1.5 flex items-center justify-between">
-                <label htmlFor="maint-msg" className="text-[12.5px] font-medium text-foreground">
-                  Maintenance Message
-                </label>
-                <span className={`text-[11.5px] tabular-nums ${wordCountTone(countWords(settings.maintenanceMessage), WORD_LIMITS.maintenanceMsg)}`}>
-                  {countWords(settings.maintenanceMessage)} / {WORD_LIMITS.maintenanceMsg} words
-                </span>
+                >
+                  <span
+                    className={`inline-block h-5 w-5 rounded-full transition-transform ${
+                      settings.maintenanceMode ? 'translate-x-6.5 bg-navy' : 'translate-x-1 bg-secondary'
+                    }`}
+                  />
+                </button>
               </div>
-              <textarea
-                id="maint-msg"
-                rows={4}
-                value={settings.maintenanceMessage || ''}
-                onChange={(e) =>
-                  setSettings((s) => ({
-                    ...s,
-                    maintenanceMessage: limitWords(e.target.value, WORD_LIMITS.maintenanceMsg),
-                  }))
-                }
-                className="w-full rounded-[10px] border border-line-strong bg-canvas px-3.5 py-2.5 text-[14px] leading-relaxed text-foreground outline-none focus:border-brand"
-              />
-            </div>
 
-            <div className="flex justify-end border-t border-line pt-4">
-              <button
-                type="submit"
-                disabled={saving}
-                className="min-h-[40px] rounded-[9px] bg-brand px-5 text-[13.5px] font-semibold text-navy hover:bg-[#47DEF2] disabled:opacity-55"
-              >
-                {saving ? 'Saving...' : 'Save Message Copy'}
-              </button>
-            </div>
-          </form>
+              <div>
+                <label htmlFor="maint-heading" className="mb-1.5 block text-[12.5px] font-medium text-foreground">
+                  Maintenance Headline
+                </label>
+                <input
+                  id="maint-heading"
+                  type="text"
+                  value={settings.maintenanceHeading || ''}
+                  onChange={(e) => setSettings((s) => ({ ...s, maintenanceHeading: e.target.value }))}
+                  className={adminInputCls}
+                />
+              </div>
+
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label htmlFor="maint-msg" className="text-[12.5px] font-medium text-foreground">
+                    Maintenance Message
+                  </label>
+                  <span className={`text-[11.5px] tabular-nums ${wordCountTone(countWords(settings.maintenanceMessage), WORD_LIMITS.maintenanceMsg)}`}>
+                    {countWords(settings.maintenanceMessage)} / {WORD_LIMITS.maintenanceMsg} words
+                  </span>
+                </div>
+                <textarea
+                  id="maint-msg"
+                  rows={4}
+                  value={settings.maintenanceMessage || ''}
+                  onChange={(e) =>
+                    setSettings((s) => ({
+                      ...s,
+                      maintenanceMessage: limitWords(e.target.value, WORD_LIMITS.maintenanceMsg),
+                    }))
+                  }
+                  className="w-full rounded-[10px] border border-line-strong bg-canvas px-3.5 py-2.5 text-[14px] leading-relaxed text-foreground outline-none focus:border-brand"
+                />
+              </div>
+
+              <div className="flex justify-end border-t border-line pt-4">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="min-h-[40px] rounded-[9px] bg-brand px-5 text-[13.5px] font-semibold text-navy hover:bg-[#47DEF2] disabled:opacity-55"
+                >
+                  {saving ? 'Saving...' : 'Save Message Copy'}
+                </button>
+              </div>
+            </form>
+          </ReadOnlySection>
 
           {/* Live Visitor Preview */}
           <div className="overflow-hidden rounded-[14px] border border-line bg-surface lg:col-span-5">
@@ -711,40 +814,11 @@ export default function AdminSettingsPage() {
 
       {/* TAB 4: LEGAL PAGES MANAGEMENT */}
       {activeTab === 'legal' && (
-        <form onSubmit={handleSave} className="space-y-5 rounded-[14px] border border-line bg-surface p-5 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
-            <div className="flex flex-wrap gap-2">
-              {LEGAL_PAGES.map((lp) => {
-                const doc = legal[lp.key]
-                const active = activeLegalKey === lp.key
-                return (
-                  <button
-                    key={lp.key}
-                    type="button"
-                    onClick={() => setActiveLegalKey(lp.key)}
-                    className={`inline-flex min-h-[36px] items-center gap-2 rounded-[8px] px-3 text-[12.5px] font-semibold transition-colors ${
-                      active
-                        ? 'bg-brand text-navy'
-                        : 'border border-line bg-canvas text-secondary hover:text-foreground'
-                    }`}
-                  >
-                    <span
-                      className={`h-1.5 w-1.5 rounded-full ${
-                        doc?.published && doc?.content?.trim()
-                          ? active
-                            ? 'bg-navy'
-                            : 'bg-emerald-400'
-                          : active
-                            ? 'bg-navy/50'
-                            : 'bg-secondary/60'
-                      }`}
-                    />
-                    <span>{lp.label}</span>
-                  </button>
-                )
-              })}
-            </div>
-
+        <ReadOnlySection
+          permission={PERMISSIONS.SETTINGS_WRITE}
+          title="Legal Policies"
+          description="Privacy Policy, Terms & Conditions, and Cookie Policy published on the website."
+          headerRight={
             <a
               href={LEGAL_PAGES.find((l) => l.key === activeLegalKey)?.path || '/privacy-policy'}
               target="_blank"
@@ -753,84 +827,190 @@ export default function AdminSettingsPage() {
             >
               Open Live Page ↗
             </a>
-          </div>
+          }
+          readOnly={
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
+                <div className="flex flex-wrap gap-2">
+                  {LEGAL_PAGES.map((lp) => {
+                    const doc = legal[lp.key]
+                    const active = activeLegalKey === lp.key
+                    return (
+                      <button
+                        key={lp.key}
+                        type="button"
+                        onClick={() => setActiveLegalKey(lp.key)}
+                        className={`inline-flex min-h-[36px] items-center gap-2 rounded-[8px] px-3 text-[12.5px] font-semibold transition-colors ${
+                          active
+                            ? 'bg-brand text-navy'
+                            : 'border border-line bg-canvas text-secondary hover:text-foreground'
+                        }`}
+                      >
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            doc?.published && doc?.content?.trim()
+                              ? active
+                                ? 'bg-navy'
+                                : 'bg-emerald-400'
+                              : active
+                                ? 'bg-navy/50'
+                                : 'bg-secondary/60'
+                          }`}
+                        />
+                        <span>{lp.label}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+                <a
+                  href={LEGAL_PAGES.find((l) => l.key === activeLegalKey)?.path || '/privacy-policy'}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-[8px] border border-line-strong px-3 py-1.5 text-[12px] font-semibold text-accent-text hover:border-brand"
+                >
+                  Open Live Page ↗
+                </a>
+              </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div>
-              <label htmlFor="legal-title" className="mb-1.5 block text-[12.5px] font-medium text-foreground">
-                Page Title
-              </label>
-              <input
-                id="legal-title"
-                type="text"
-                value={currentLegal.title || ''}
-                onChange={(e) => updateCurrentLegal({ title: e.target.value })}
-                className={adminInputCls}
-              />
-            </div>
-
-            <div>
-              <label htmlFor="legal-updated" className="mb-1.5 block text-[12.5px] font-medium text-foreground">
-                Last Updated Date
-              </label>
-              <input
-                id="legal-updated"
-                type="text"
-                value={currentLegal.lastUpdated || ''}
-                onChange={(e) => updateCurrentLegal({ lastUpdated: e.target.value })}
-                placeholder="e.g. January 2027"
-                className={adminInputCls}
-              />
-            </div>
-
-            <div className="flex items-end">
-              <label className="flex h-[44px] w-full cursor-pointer items-center justify-between rounded-[10px] border border-line-strong bg-canvas px-3.5 text-[13px] font-medium text-foreground">
-                <span>Publish Custom Policy</span>
-                <input
-                  type="checkbox"
-                  checked={Boolean(currentLegal.published)}
-                  onChange={(e) => updateCurrentLegal({ published: e.target.checked })}
-                  className="h-4 w-4 accent-[#22D3EE]"
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <ReadOnlyField label="Page Title" value={currentLegal.title} />
+                <ReadOnlyField label="Last Updated Date" value={currentLegal.lastUpdated} emptyText="Not confirmed" />
+                <ReadOnlyField
+                  label="Publication Mode"
+                  value={currentLegal.published && currentLegal.content?.trim() ? 'Custom Policy Published' : 'Built-in Default Draft'}
                 />
-              </label>
+              </div>
+
+              {currentLegal.subtitle && (
+                <ReadOnlyField label="Intro Subtitle" value={currentLegal.subtitle} />
+              )}
+
+              <div className="rounded-[10px] border border-line bg-canvas/55 p-4">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-secondary">
+                  Policy Content Status
+                </p>
+                <p className="mt-1.5 text-[13.5px] leading-relaxed text-foreground">
+                  {currentLegal.content?.trim()
+                    ? currentLegal.content.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 380) +
+                      (currentLegal.content.replace(/<[^>]+>/g, ' ').trim().length > 380 ? '…' : '')
+                    : 'Using the built-in legal page template. Use "Open Live Page" above to read the complete policy.'}
+                </p>
+              </div>
             </div>
-          </div>
+          }
+        >
+          <form onSubmit={handleSave} className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
+              <div className="flex flex-wrap gap-2">
+                {LEGAL_PAGES.map((lp) => {
+                  const doc = legal[lp.key]
+                  const active = activeLegalKey === lp.key
+                  return (
+                    <button
+                      key={lp.key}
+                      type="button"
+                      onClick={() => setActiveLegalKey(lp.key)}
+                      className={`inline-flex min-h-[36px] items-center gap-2 rounded-[8px] px-3 text-[12.5px] font-semibold transition-colors ${
+                        active
+                          ? 'bg-brand text-navy'
+                          : 'border border-line bg-canvas text-secondary hover:text-foreground'
+                      }`}
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          doc?.published && doc?.content?.trim()
+                            ? active
+                              ? 'bg-navy'
+                              : 'bg-emerald-400'
+                            : active
+                              ? 'bg-navy/50'
+                              : 'bg-secondary/60'
+                        }`}
+                      />
+                      <span>{lp.label}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
 
-          <div>
-            <label htmlFor="legal-subtitle" className="mb-1.5 block text-[12.5px] font-medium text-foreground">
-              Intro Subtitle
-            </label>
-            <input
-              id="legal-subtitle"
-              type="text"
-              value={currentLegal.subtitle || ''}
-              onChange={(e) => updateCurrentLegal({ subtitle: e.target.value })}
-              placeholder="Short description shown under the page heading..."
-              className={adminInputCls}
-            />
-          </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div>
+                <label htmlFor="legal-title" className="mb-1.5 block text-[12.5px] font-medium text-foreground">
+                  Page Title
+                </label>
+                <input
+                  id="legal-title"
+                  type="text"
+                  value={currentLegal.title || ''}
+                  onChange={(e) => updateCurrentLegal({ title: e.target.value })}
+                  className={adminInputCls}
+                />
+              </div>
 
-          <div>
-            <label className="mb-1.5 block text-[12.5px] font-medium text-foreground">
-              Legal Policy Content (Leave empty to keep built-in default template)
-            </label>
-            <RichTextEditor
-              value={currentLegal.content || ''}
-              onChange={(html) => updateCurrentLegal({ content: html })}
-              placeholder="Write or paste your finalized legal policy text here..."
-            />
-          </div>
+              <div>
+                <label htmlFor="legal-updated" className="mb-1.5 block text-[12.5px] font-medium text-foreground">
+                  Last Updated Date
+                </label>
+                <input
+                  id="legal-updated"
+                  type="text"
+                  value={currentLegal.lastUpdated || ''}
+                  onChange={(e) => updateCurrentLegal({ lastUpdated: e.target.value })}
+                  placeholder="e.g. January 2027"
+                  className={adminInputCls}
+                />
+              </div>
 
-          <div className="flex justify-end border-t border-line pt-4">
-            <button
-              type="submit"
-              disabled={saving}
-              className="min-h-[40px] rounded-[9px] bg-brand px-5 text-[13.5px] font-semibold text-navy hover:bg-[#47DEF2] disabled:opacity-55"
-            >
-              {saving ? 'Saving...' : 'Save Legal Pages'}
-            </button>
-          </div>
-        </form>
+              <div className="flex items-end">
+                <label className="flex h-[44px] w-full cursor-pointer items-center justify-between rounded-[10px] border border-line-strong bg-canvas px-3.5 text-[13px] font-medium text-foreground">
+                  <span>Publish Custom Policy</span>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(currentLegal.published)}
+                    onChange={(e) => updateCurrentLegal({ published: e.target.checked })}
+                    className="h-4 w-4 accent-[#22D3EE]"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="legal-subtitle" className="mb-1.5 block text-[12.5px] font-medium text-foreground">
+                Intro Subtitle
+              </label>
+              <input
+                id="legal-subtitle"
+                type="text"
+                value={currentLegal.subtitle || ''}
+                onChange={(e) => updateCurrentLegal({ subtitle: e.target.value })}
+                placeholder="Short description shown under the page heading..."
+                className={adminInputCls}
+              />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-[12.5px] font-medium text-foreground">
+                Legal Policy Content (Leave empty to keep built-in default template)
+              </label>
+              <RichTextEditor
+                value={currentLegal.content || ''}
+                onChange={(html) => updateCurrentLegal({ content: html })}
+                placeholder="Write or paste your finalized legal policy text here..."
+              />
+            </div>
+
+            <div className="flex justify-end border-t border-line pt-4">
+              <button
+                type="submit"
+                disabled={saving}
+                className="min-h-[40px] rounded-[9px] bg-brand px-5 text-[13.5px] font-semibold text-navy hover:bg-[#47DEF2] disabled:opacity-55"
+              >
+                {saving ? 'Saving...' : 'Save Legal Pages'}
+              </button>
+            </div>
+          </form>
+        </ReadOnlySection>
       )}
     </div>
   )

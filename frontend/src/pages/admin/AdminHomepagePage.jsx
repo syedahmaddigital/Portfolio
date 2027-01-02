@@ -10,6 +10,7 @@ import {
   limitWords,
   wordCountTone,
 } from './adminUtils.js'
+import { PERMISSIONS, ViewOnlyBadge, usePermissions } from './permissions/index.js'
 
 const SECTION_TOGGLES = [
   { key: 'hero', label: 'Hero & Project Slider', desc: 'Main headline, CTA buttons, and desktop/mobile showcase' },
@@ -56,6 +57,8 @@ function ToggleSwitch({ checked, onChange, disabled, label }) {
 
 export default function AdminHomepagePage() {
   const { token, notify, refreshData } = useOutletContext()
+  const { can } = usePermissions()
+  const canFeatureProjects = can(PERMISSIONS.PROJECTS_FEATURE)
   const [activeTab, setActiveTab] = useState('hero')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -467,11 +470,16 @@ export default function AdminHomepagePage() {
           <div className="rounded-[14px] border border-line bg-surface p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="font-display text-[17px] font-bold text-foreground">
-                  Hero Slider &amp; Featured Work Projects
-                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-display text-[17px] font-bold text-foreground">
+                    Hero Slider &amp; Featured Work Projects
+                  </h2>
+                  {!canFeatureProjects && <ViewOnlyBadge />}
+                </div>
                 <p className="mt-0.5 text-[13px] text-secondary">
-                  Toggle which published projects appear in the Hero device slider and the Homepage Featured Work grid. Changes sync immediately.
+                  {canFeatureProjects
+                    ? 'Toggle which published projects appear in the Hero device slider and the Homepage Featured Work grid. Changes sync immediately.'
+                    : 'Displays which projects are currently featured in the Hero Slider and Homepage Featured Work grid.'}
                 </p>
               </div>
               <Link to="/admin/projects" className="text-[13px] font-semibold text-accent-text hover:underline">
@@ -505,27 +513,45 @@ export default function AdminHomepagePage() {
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-4">
-                      <label className="inline-flex items-center gap-2 text-[12.5px] font-medium text-foreground">
-                        <ToggleSwitch
-                          checked={Boolean(p.showInHeroSlider)}
-                          disabled={busyKey === `proj-${p.id}-showInHeroSlider`}
-                          onChange={() => toggleProjectFlag(p, 'showInHeroSlider')}
-                          label={`Show ${p.title} in Hero Slider`}
-                        />
-                        <span>Hero Slider</span>
-                      </label>
+                    {canFeatureProjects ? (
+                      <div className="flex flex-wrap items-center gap-4">
+                        <label className="inline-flex items-center gap-2 text-[12.5px] font-medium text-foreground">
+                          <ToggleSwitch
+                            checked={Boolean(p.showInHeroSlider)}
+                            disabled={busyKey === `proj-${p.id}-showInHeroSlider`}
+                            onChange={() => toggleProjectFlag(p, 'showInHeroSlider')}
+                            label={`Show ${p.title} in Hero Slider`}
+                          />
+                          <span>Hero Slider</span>
+                        </label>
 
-                      <label className="inline-flex items-center gap-2 text-[12.5px] font-medium text-foreground">
-                        <ToggleSwitch
-                          checked={Boolean(p.featured)}
-                          disabled={busyKey === `proj-${p.id}-featured`}
-                          onChange={() => toggleProjectFlag(p, 'featured')}
-                          label={`Feature ${p.title} on Homepage`}
-                        />
-                        <span>Featured Work</span>
-                      </label>
-                    </div>
+                        <label className="inline-flex items-center gap-2 text-[12.5px] font-medium text-foreground">
+                          <ToggleSwitch
+                            checked={Boolean(p.featured)}
+                            disabled={busyKey === `proj-${p.id}-featured`}
+                            onChange={() => toggleProjectFlag(p, 'featured')}
+                            label={`Feature ${p.title} on Homepage`}
+                          />
+                          <span>Featured Work</span>
+                        </label>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] font-semibold">
+                        {p.showInHeroSlider && (
+                          <span className="rounded-full border border-indigo-400/35 bg-indigo-500/10 px-2.5 py-0.5 text-indigo-300 [html[data-theme='light']_&]:text-indigo-800">
+                            Hero Slider
+                          </span>
+                        )}
+                        {p.featured && (
+                          <span className="rounded-full border border-brand/35 bg-brand/10 px-2.5 py-0.5 text-accent-text">
+                            Featured Work
+                          </span>
+                        )}
+                        {!p.showInHeroSlider && !p.featured && (
+                          <span className="text-secondary">Standard</span>
+                        )}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

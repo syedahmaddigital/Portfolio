@@ -6,7 +6,6 @@ import {
   deleteAdminBlog,
   updateAdminBlog,
 } from '../../api.js'
-import { PERMISSIONS } from '../../config/rbac.js'
 import { adminMediaApi, broadcastSiteSync, getApiBase } from '../../services/adminCmsApi.js'
 import {
   BLOG_CATEGORIES,
@@ -19,6 +18,7 @@ import {
   wordCountTone,
 } from './adminUtils.js'
 import RichTextEditor from './blogs/RichTextEditor.jsx'
+import { PERMISSIONS, usePermissions } from './permissions/index.js'
 import { useModalLock } from './useModalLock.js'
 
 const SITE_ORIGIN = 'https://syedahmad.site'
@@ -57,8 +57,9 @@ const EMPTY_FORM = {
 }
 
 export default function AdminBlogsPage() {
-  const { token, can, overview, refreshData, notify, setUploadedAssets } = useOutletContext()
-  const canDeleteBlog = typeof can === 'function' ? can(PERMISSIONS.BLOGS_DELETE) : true
+  const { token, overview, refreshData, notify, setUploadedAssets } = useOutletContext()
+  const { can } = usePermissions()
+  const canDeleteBlog = can(PERMISSIONS.BLOGS_DELETE)
   const [searchParams, setSearchParams] = useSearchParams()
   const [editorOpen, setEditorOpen] = useState(() => searchParams.get('new') === '1')
   const [editorTab, setEditorTab] = useState('content') // 'content' | 'seo'

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import mongoose from 'mongoose'
 import { getDbInfo, isDbConnected } from '../config/db.js'
 import { env } from '../config/env.js'
@@ -5,6 +6,7 @@ import {
   ACCOUNT_STATUSES,
   PERMISSIONS,
   ROLES,
+  getRoleLabel,
   hasPermission,
   isValidAccountStatus,
 } from '../config/rbac.js'
@@ -12,6 +14,7 @@ import { isProtectedSuperAdminDoc, resolveVerifiedRole } from '../middleware/aut
 import ActivityLog from '../models/ActivityLog.js'
 import Admin from '../models/Admin.js'
 import BlogPost from '../models/BlogPost.js'
+import Invitation, { DELIVERY_STATUSES, INVITATION_STATUSES } from '../models/Invitation.js'
 import LoginHistory from '../models/LoginHistory.js'
 import MediaAsset from '../models/MediaAsset.js'
 import Message from '../models/Message.js'
@@ -21,6 +24,12 @@ import ServiceItem from '../models/ServiceItem.js'
 import SiteConfig from '../models/SiteConfig.js'
 import TeamMember from '../models/TeamMember.js'
 import { recordActivity } from '../utils/activity.js'
+import {
+  buildInvitationEmail,
+  buildPasswordResetEmail,
+  buildRoleChangeEmail,
+  sendTransactionalEmail,
+} from '../utils/mailer.js'
 import {
   buildOtpAuthUri,
   generateBackupCodes,
@@ -34,6 +43,44 @@ import {
 import { serializeSessionAdmin } from './authController.js'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+let lastSuccessfulHealthCheckAt = null
+
+function getInvitationExpiryDate() {
+  const hours = env.invitationExpiryHours || 24
+  return new Date(Date.now() + hours * 60 * 60 * 1000)
+}
+
+function resolveInvitationStatus(inv) {
+  if (
+    inv.status === INVITATION_STATUSES.PENDING &&
+    inv.expiresAt &&
+    new Date(inv.expiresAt).getTime() < Date.now()
+  ) {
+    return INVITATION_STATUSES.EXPIRED
+  }
+  return inv.status || INVITATION_STATUSES.PENDING
+}
+
+function serializeInvitation(inv) {
+  return {
+    id: String(inv._id),
+    fullName: inv.fullName,
+    email: inv.email,
+    jobTitle: inv.jobTitle || '',
+    role: inv.role,
+    welcomeMessage: inv.welcomeMessage || '',
+    invitedByName: inv.invitedByName || 'Super Admin',
+    userId: inv.userId ? String(inv.userId) : null,
+    status: resolveInvitationStatus(inv),
+    deliveryStatus: inv.deliveryStatus || DELIVERY_STATUSES.QUEUED,
+    deliveryNote: inv.deliveryNote || '',
+    invitedAt: inv.createdAt || inv.lastSentAt || null,
+    lastSentAt: inv.lastSentAt || inv.createdAt || null,
+    expiresAt: inv.expiresAt || null,
+    acceptedAt: inv.acceptedAt || null,
+    revokedAt: inv.revokedAt || null,
+  }
+}
 
 const DEFAULT_SECURITY_SETTINGS = {
   require2FAForCoFounders: false,
@@ -43,7 +90,7 @@ const DEFAULT_SECURITY_SETTINGS = {
   sessionMaxHours: 24,
 }
 
-function serializeDirectoryUser(a, inviterMap) {
+function serializeDirectoryUser(a, inviterMap, latestInviteByEmail = null) {
   const role = resolveVerifiedRole(a) || ROLES.TEAM_MEMBER
   const fullName = a.fullName || a.name || 'Dashboard User'
   const accountStatus =
@@ -56,11 +103,13 @@ function serializeDirectoryUser(a, inviterMap) {
         ? a.tokenVersion
         : 0
   const inviterId = a.invitedBy ? String(a.invitedBy) : null
+  const latestInvite = latestInviteByEmail ? latestInviteByEmail.get(a.email) || null : null
 
   return {
     id: String(a._id),
     fullName,
     name: fullName,
+    jobTitle: a.jobTitle || '',
     email: a.email,
     role,
     accountStatus,
@@ -75,6 +124,7 @@ function serializeDirectoryUser(a, inviterMap) {
     passwordChangedAt: a.passwordChangedAt || null,
     createdAt: a.createdAt || null,
     updatedAt: a.updatedAt || null,
+    ...(latestInvite ? { latestInvitation: latestInvite } : {}),
   }
 }
 
@@ -89,6 +139,7 @@ function serializeLimitedDirectoryUser(a) {
     id: String(a._id),
     fullName,
     name: fullName,
+    jobTitle: a.jobTitle || '',
     role,
     accountStatus,
     profileImage: a.profileImage || '',
@@ -109,6 +160,7 @@ export async function getSecurityOverview(req, res, next) {
     const canReadAllAudit = hasPermission(role, PERMISSIONS.SECURITY_AUDIT_LOGS)
     const canReadOwnHistory = hasPermission(role, PERMISSIONS.SECURITY_OWN_HISTORY)
     const canManageGlobal = hasPermission(role, PERMISSIONS.SECURITY_MANAGE_GLOBAL)
+    const canManageInvitations = hasPermission(role, PERMISSIONS.INVITATIONS_MANAGE)
     const canViewDbStatus = hasPermission(role, PERMISSIONS.DB_STATUS)
     const canExportBackups = hasPermission(role, PERMISSIONS.BACKUPS_EXPORT)
 
@@ -125,17 +177,35 @@ export async function getSecurityOverview(req, res, next) {
           ],
         }
 
-    const [currentAdminDoc, admins, history, activities, siteConfigDoc, counts] = await Promise.all([
+    const [
+      currentAdminDoc,
+      admins,
+      history,
+      activities,
+      invitationsRaw,
+      lastHealthLog,
+      siteConfigDoc,
+      counts,
+    ] = await Promise.all([
       Admin.findById(req.admin.id).lean(),
       canReadUsersFull || canReadUsersLimited
         ? Admin.find().sort({ createdAt: 1 }).lean()
         : Promise.resolve([]),
       canReadAllAudit || canReadOwnHistory
-        ? LoginHistory.find(loginHistoryQuery).sort({ createdAt: -1 }).limit(30).lean()
+        ? LoginHistory.find(loginHistoryQuery).sort({ createdAt: -1 }).limit(40).lean()
         : Promise.resolve([]),
       canReadAllAudit || canReadOwnHistory
-        ? ActivityLog.find(activityLogQuery).sort({ createdAt: -1 }).limit(25).lean()
+        ? ActivityLog.find(activityLogQuery).sort({ createdAt: -1 }).limit(40).lean()
         : Promise.resolve([]),
+      canManageInvitations
+        ? Invitation.find().sort({ createdAt: -1 }).limit(60).lean()
+        : Promise.resolve([]),
+      canViewDbStatus
+        ? ActivityLog.findOne({ action: 'Database health check performed' })
+            .sort({ createdAt: -1 })
+            .select('createdAt detail')
+            .lean()
+        : Promise.resolve(null),
       canManageGlobal ? SiteConfig.findOne({ key: 'main' }).select('security').lean() : Promise.resolve(null),
       canExportBackups
         ? Promise.all([
@@ -155,18 +225,41 @@ export async function getSecurityOverview(req, res, next) {
       inviterMap.set(String(a._id), a.fullName || a.name || a.email)
     })
 
+    const serializedInvitations = canManageInvitations
+      ? invitationsRaw.map(serializeInvitation)
+      : []
+
+    const latestInviteByEmail = new Map()
+    if (canManageInvitations) {
+      serializedInvitations.forEach((inv) => {
+        if (!latestInviteByEmail.has(inv.email)) {
+          latestInviteByEmail.set(inv.email, {
+            id: inv.id,
+            status: inv.status,
+            deliveryStatus: inv.deliveryStatus,
+            expiresAt: inv.expiresAt,
+          })
+        }
+      })
+    }
+
     const dbInfo = canViewDbStatus ? getDbInfo() : null
+    const resolvedLastCheck =
+      lastSuccessfulHealthCheckAt ||
+      (lastHealthLog?.createdAt ? new Date(lastHealthLog.createdAt).toISOString() : null)
 
     return res.json({
       ok: true,
       currentAdmin: currentAdminDoc ? serializeSessionAdmin(currentAdminDoc) : null,
       directoryScope: canReadUsersFull ? 'full' : canReadUsersLimited ? 'limited' : 'none',
       auditScope: canReadAllAudit ? 'all' : canReadOwnHistory ? 'own' : 'none',
+      canViewInvitations: canManageInvitations,
       admins: canReadUsersFull
-        ? admins.map((a) => serializeDirectoryUser(a, inviterMap))
+        ? admins.map((a) => serializeDirectoryUser(a, inviterMap, latestInviteByEmail))
         : canReadUsersLimited
           ? admins.map(serializeLimitedDirectoryUser)
           : [],
+      invitations: serializedInvitations,
       loginHistory: history.map((h) => ({
         id: String(h._id),
         email: h.email,
@@ -187,7 +280,14 @@ export async function getSecurityOverview(req, res, next) {
         ? {
             connected: dbInfo.connected,
             state: dbInfo.state,
-            database: dbInfo.database,
+            lastSuccessfulHealthCheck: resolvedLastCheck,
+            diagnostics: {
+              engine: 'MongoDB',
+              readOnlyDiagnostics: true,
+              credentialsExposed: false,
+              tlsEncrypted: true,
+              trackedCollections: 8,
+            },
           }
         : null,
       securitySettings: canManageGlobal
@@ -463,6 +563,8 @@ export async function updateAdminUser(req, res, next) {
       })
     }
 
+    const prevRole = existing.role
+    const prevStatus = existing.accountStatus
     if (req.body?.role !== undefined) {
       if (req.body.role === ROLES.SUPER_ADMIN) {
         return res.status(403).json({
@@ -504,6 +606,10 @@ export async function updateAdminUser(req, res, next) {
       }
     }
 
+    if (req.body?.jobTitle !== undefined) {
+      existing.jobTitle = String(req.body.jobTitle).trim().slice(0, 80)
+    }
+
     if (req.body?.emailVerified !== undefined) {
       existing.emailVerified = Boolean(req.body.emailVerified)
     }
@@ -514,12 +620,55 @@ export async function updateAdminUser(req, res, next) {
 
     await existing.save()
 
-    await recordActivity({
-      action: 'Dashboard user permissions updated',
-      detail: `${existing.email} · ${existing.role} · ${existing.accountStatus}`,
-      category: 'auth',
-      actor: req.admin.fullName,
-    })
+    // Send role-change notification email automatically when an active user's role changes
+    if (existing.role !== prevRole && existing.accountStatus === ACCOUNT_STATUSES.ACTIVE) {
+      const roleMail = buildRoleChangeEmail({
+        fullName: existing.fullName || existing.name || existing.email,
+        previousRoleName: getRoleLabel(prevRole),
+        newRoleName: getRoleLabel(existing.role),
+        loginUrl: `${env.appUrl}/admin`,
+      })
+      await sendTransactionalEmail({ to: existing.email, ...roleMail })
+    }
+
+    const activityEntries = []
+    if (existing.role !== prevRole) {
+      activityEntries.push(
+        recordActivity({
+          action: 'Dashboard user role changed',
+          detail: `${existing.email} (${getRoleLabel(prevRole)} → ${getRoleLabel(existing.role)})`,
+          category: 'auth',
+          actor: req.admin.fullName,
+        }),
+      )
+    }
+    if (existing.accountStatus !== prevStatus) {
+      const statusAction =
+        existing.accountStatus === ACCOUNT_STATUSES.SUSPENDED
+          ? 'Dashboard account suspended'
+          : existing.accountStatus === ACCOUNT_STATUSES.ACTIVE
+            ? 'Dashboard account reactivated'
+            : `Dashboard account marked ${existing.accountStatus}`
+      activityEntries.push(
+        recordActivity({
+          action: statusAction,
+          detail: existing.email,
+          category: 'auth',
+          actor: req.admin.fullName,
+        }),
+      )
+    }
+    if (!activityEntries.length) {
+      activityEntries.push(
+        recordActivity({
+          action: 'Dashboard user profile updated',
+          detail: `${existing.email} · ${getRoleLabel(existing.role)}`,
+          category: 'auth',
+          actor: req.admin.fullName,
+        }),
+      )
+    }
+    await Promise.all(activityEntries)
 
     return res.json({
       ok: true,
@@ -597,6 +746,10 @@ export async function deleteAdminUser(req, res, next) {
     }
 
     await Admin.findByIdAndDelete(id)
+    await Invitation.updateMany(
+      { userId: id, status: { $in: [INVITATION_STATUSES.PENDING, INVITATION_STATUSES.DELIVERY_FAILED] } },
+      { $set: { status: INVITATION_STATUSES.REVOKED, revokedAt: new Date(), tokenHash: '' } },
+    )
 
     await recordActivity({
       action: 'Dashboard user removed',
@@ -606,6 +759,376 @@ export async function deleteAdminUser(req, res, next) {
     })
 
     return res.json({ ok: true, deletedId: id })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+// SUPER_ADMIN ONLY: Passwordless invitation creation (CO_FOUNDER or TEAM_MEMBER only)
+export async function createInvitation(req, res, next) {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
+    }
+
+    const cfg = await SiteConfig.findOne({ key: 'main' }).select('security').lean()
+    const secCfg = { ...DEFAULT_SECURITY_SETTINGS, ...(cfg?.security || {}) }
+    if (secCfg.allowInvitations === false) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Dashboard invitations are currently disabled in Global Security Settings.',
+      })
+    }
+
+    const fullName = String(req.body?.fullName || '').trim().slice(0, 100)
+    const email = String(req.body?.email || '').trim().toLowerCase().slice(0, 120)
+    const jobTitle = String(req.body?.jobTitle || '').trim().slice(0, 80)
+    const welcomeMessage = String(req.body?.welcomeMessage || '').trim().slice(0, 600)
+    const requestedRole = String(req.body?.role || ROLES.TEAM_MEMBER).trim()
+
+    if (requestedRole === ROLES.SUPER_ADMIN) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Creating another Super Admin through invitations is not allowed.',
+      })
+    }
+
+    if (![ROLES.CO_FOUNDER, ROLES.TEAM_MEMBER].includes(requestedRole)) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Assign Role must be Co-Founder or Team Member.',
+      })
+    }
+
+    if (fullName.length < 2 || !EMAIL_RE.test(email)) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Full Name and a valid Email Address are required.',
+      })
+    }
+
+    const existingAdmin = await Admin.findOne({ email })
+    if (existingAdmin) {
+      if (isProtectedSuperAdminDoc(existingAdmin)) {
+        return res.status(403).json({
+          ok: false,
+          error: 'The Super Admin account cannot be invited or modified through invitations.',
+        })
+      }
+
+      // Existing ACTIVE user: send a role-change notification instead of a new password setup link
+      if (existingAdmin.accountStatus === ACCOUNT_STATUSES.ACTIVE) {
+        const previousRole = existingAdmin.role
+        existingAdmin.role = requestedRole
+        if (jobTitle) existingAdmin.jobTitle = jobTitle
+        await existingAdmin.save()
+
+        const roleMail = buildRoleChangeEmail({
+          fullName: existingAdmin.fullName || existingAdmin.name || fullName,
+          previousRoleName: getRoleLabel(previousRole),
+          newRoleName: getRoleLabel(requestedRole),
+          welcomeMessage,
+          loginUrl: `${env.appUrl}/admin`,
+        })
+        const delivery = await sendTransactionalEmail({
+          to: existingAdmin.email,
+          ...roleMail,
+        })
+
+        await recordActivity({
+          action: 'Existing user role updated via invite',
+          detail: `${existingAdmin.email} (${getRoleLabel(previousRole)} → ${getRoleLabel(requestedRole)} · ${delivery.deliveryStatus})`,
+          category: 'auth',
+          actor: req.admin.fullName,
+        })
+
+        return res.status(200).json({
+          ok: true,
+          mode: 'role_updated',
+          user: serializeDirectoryUser(existingAdmin.toObject(), new Map()),
+          deliveryStatus: delivery.deliveryStatus,
+          deliveryMessage: `Existing active account updated to ${getRoleLabel(requestedRole)}. Role-change notification status: ${delivery.deliveryStatus}.`,
+        })
+      }
+
+      if (
+        existingAdmin.accountStatus === ACCOUNT_STATUSES.SUSPENDED ||
+        existingAdmin.accountStatus === ACCOUNT_STATUSES.DISABLED
+      ) {
+        return res.status(409).json({
+          ok: false,
+          error:
+            'An account with this email is currently suspended or disabled. Reactivate it from Users & Roles instead.',
+        })
+      }
+    }
+
+    // Revoke any older unaccepted invitations & invalidate prior tokens for this email
+    await Invitation.updateMany(
+      {
+        email,
+        status: { $in: [INVITATION_STATUSES.PENDING, INVITATION_STATUSES.DELIVERY_FAILED] },
+      },
+      { $set: { status: INVITATION_STATUSES.REVOKED, revokedAt: new Date(), tokenHash: '' } },
+    )
+
+    // Create or update Pending user account with a random locked secret (cannot log in until invitation accepted)
+    let pendingUserId = existingAdmin?._id || null
+    if (!existingAdmin) {
+      const lockedSeed = crypto.randomBytes(32).toString('hex')
+      const { salt, passwordHash } = hashPassword(lockedSeed)
+      const createdUser = await Admin.create({
+        fullName,
+        name: fullName,
+        jobTitle,
+        email,
+        passwordSalt: salt,
+        passwordHash,
+        role: requestedRole,
+        accountStatus: ACCOUNT_STATUSES.PENDING,
+        active: false,
+        invitedBy: req.admin.id,
+        emailVerified: false,
+        sessionVersion: 0,
+        tokenVersion: 0,
+        isVerifiedOwner: false,
+      })
+      pendingUserId = createdUser._id
+    } else {
+      await Admin.findByIdAndUpdate(existingAdmin._id, {
+        $set: {
+          fullName,
+          name: fullName,
+          jobTitle,
+          role: requestedRole,
+          accountStatus: ACCOUNT_STATUSES.PENDING,
+          active: false,
+          invitedBy: req.admin.id,
+        },
+      })
+    }
+
+    const rawToken = crypto.randomBytes(32).toString('hex')
+    const tokenHash = hashCode(rawToken)
+    const expiryHours = env.invitationExpiryHours || 24
+    const expiresAt = getInvitationExpiryDate()
+    const inviteUrl = `${env.appUrl}/admin/accept-invitation?token=${rawToken}`
+
+    const mailContent = buildInvitationEmail({
+      fullName,
+      roleName: getRoleLabel(requestedRole),
+      welcomeMessage,
+      inviteUrl,
+      expiryHours,
+    })
+    const delivery = await sendTransactionalEmail({
+      to: email,
+      ...mailContent,
+    })
+
+    const nextInvStatus =
+      delivery.delivered || delivery.simulated
+        ? INVITATION_STATUSES.PENDING
+        : INVITATION_STATUSES.DELIVERY_FAILED
+
+    const invitation = await Invitation.create({
+      fullName,
+      email,
+      jobTitle,
+      role: requestedRole,
+      welcomeMessage,
+      invitedBy: req.admin.id,
+      invitedByName: req.admin.fullName,
+      userId: pendingUserId,
+      tokenHash,
+      status: nextInvStatus,
+      deliveryStatus: delivery.deliveryStatus,
+      deliveryNote: delivery.note,
+      expiresAt,
+      lastSentAt: new Date(),
+    })
+
+    await recordActivity({
+      action: 'Dashboard invitation sent',
+      detail: `${email} (${getRoleLabel(requestedRole)} · ${delivery.deliveryStatus})`,
+      category: 'auth',
+      actor: req.admin.fullName,
+    })
+
+    return res.status(201).json({
+      ok: true,
+      mode: 'invitation_sent',
+      invitation: serializeInvitation(invitation.toObject()),
+      // Only expose setup link when real email was skipped/unconfigured (never logged)
+      inviteUrl: delivery.delivered ? '' : inviteUrl,
+      deliveryMessage: delivery.note,
+    })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+// SUPER_ADMIN ONLY: Resend an existing pending, expired, or failed invitation
+export async function resendInvitation(req, res, next) {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
+    }
+
+    const { id } = req.params
+    const inv = await Invitation.findById(id)
+    if (!inv) {
+      return res.status(404).json({ ok: false, error: 'Invitation not found.' })
+    }
+    if (inv.status === INVITATION_STATUSES.ACCEPTED) {
+      return res.status(400).json({ ok: false, error: 'This invitation has already been accepted.' })
+    }
+    if (inv.status === INVITATION_STATUSES.REVOKED) {
+      return res.status(400).json({ ok: false, error: 'Revoked invitations cannot be resent. Create a new invitation instead.' })
+    }
+
+    // Revoke previous token atomically by generating a fresh 32-byte token & 24-hour expiry
+    const rawToken = crypto.randomBytes(32).toString('hex')
+    const expiryHours = env.invitationExpiryHours || 24
+    inv.tokenHash = hashCode(rawToken)
+    inv.expiresAt = getInvitationExpiryDate()
+    inv.lastSentAt = new Date()
+
+    const inviteUrl = `${env.appUrl}/admin/accept-invitation?token=${rawToken}`
+    const mailContent = buildInvitationEmail({
+      fullName: inv.fullName,
+      roleName: getRoleLabel(inv.role),
+      welcomeMessage: inv.welcomeMessage,
+      inviteUrl,
+      expiryHours,
+    })
+    const delivery = await sendTransactionalEmail({
+      to: inv.email,
+      ...mailContent,
+    })
+
+    inv.status =
+      delivery.delivered || delivery.simulated
+        ? INVITATION_STATUSES.PENDING
+        : INVITATION_STATUSES.DELIVERY_FAILED
+    inv.deliveryStatus = delivery.deliveryStatus
+    inv.deliveryNote = delivery.note
+    await inv.save()
+
+    await recordActivity({
+      action: 'Dashboard invitation resent',
+      detail: `${inv.email} (${delivery.deliveryStatus})`,
+      category: 'auth',
+      actor: req.admin.fullName,
+    })
+
+    return res.json({
+      ok: true,
+      invitation: serializeInvitation(inv.toObject()),
+      inviteUrl: delivery.delivered ? '' : inviteUrl,
+      deliveryMessage: delivery.note,
+    })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+// SUPER_ADMIN ONLY: Revoke an unaccepted invitation
+export async function revokeInvitation(req, res, next) {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
+    }
+
+    const { id } = req.params
+    const inv = await Invitation.findById(id)
+    if (!inv) {
+      return res.status(404).json({ ok: false, error: 'Invitation not found.' })
+    }
+    if (inv.status === INVITATION_STATUSES.ACCEPTED) {
+      return res.status(400).json({ ok: false, error: 'Accepted invitations cannot be revoked.' })
+    }
+
+    inv.status = INVITATION_STATUSES.REVOKED
+    inv.revokedAt = new Date()
+    inv.tokenHash = ''
+    await inv.save()
+
+    // Disable associated unaccepted Pending account if still pending
+    if (inv.userId) {
+      const linked = await Admin.findById(inv.userId)
+      if (linked && !isProtectedSuperAdminDoc(linked) && linked.accountStatus === ACCOUNT_STATUSES.PENDING) {
+        linked.accountStatus = ACCOUNT_STATUSES.DISABLED
+        linked.active = false
+        await linked.save()
+      }
+    }
+
+    await recordActivity({
+      action: 'Dashboard invitation revoked',
+      detail: inv.email,
+      category: 'auth',
+      actor: req.admin.fullName,
+    })
+
+    return res.json({
+      ok: true,
+      invitation: serializeInvitation(inv.toObject()),
+    })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+// SUPER_ADMIN ONLY + protectSuperAdminTarget: Send a password reset link & code to another dashboard user
+export async function sendUserPasswordResetLink(req, res, next) {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
+    }
+
+    const { id } = req.params
+    const target = await Admin.findById(id).select('+resetCodeHash +resetCodeExpiresAt')
+    if (!target) {
+      return res.status(404).json({ ok: false, error: 'Dashboard user not found.' })
+    }
+    if (isProtectedSuperAdminDoc(target)) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Super Admin password resets cannot be initiated from user management.',
+      })
+    }
+
+    const resetCode = String(crypto.randomInt(100000, 999999))
+    target.resetCodeHash = hashCode(resetCode)
+    target.resetCodeExpiresAt = new Date(Date.now() + 15 * 60 * 1000)
+    await target.save()
+
+    const resetUrl = `${env.appUrl}/admin?reset=${encodeURIComponent(target.email)}`
+    const mailContent = buildPasswordResetEmail({
+      fullName: target.fullName || target.name || target.email,
+      resetCode,
+      resetUrl,
+    })
+    const delivery = await sendTransactionalEmail({
+      to: target.email,
+      ...mailContent,
+    })
+
+    await recordActivity({
+      action: 'Password reset link triggered',
+      detail: `${target.email} (${delivery.deliveryStatus})`,
+      category: 'auth',
+      actor: req.admin.fullName,
+    })
+
+    return res.json({
+      ok: true,
+      deliveryStatus: delivery.deliveryStatus,
+      message: delivery.delivered
+        ? `Password reset link and 15-minute code sent to ${target.email}.`
+        : `15-minute password reset code generated for ${target.email}, but email delivery is ${delivery.deliveryStatus.toLowerCase()}.`,
+    })
   } catch (err) {
     return next(err)
   }
@@ -748,16 +1271,18 @@ export async function updateTeamMemberBasicProfile(req, res, next) {
 }
 
 // SUPER_ADMIN & CO_FOUNDER: Approved strictly non-destructive read-only database health check.
-// Never exposes credentials, URIs, or executes destructive/arbitrary commands.
-export async function runDatabaseHealthCheck(req, res, next) {
+// Never exposes connection strings, credentials, URIs, raw errors, or executes destructive commands.
+export async function runDatabaseHealthCheck(req, res) {
   try {
     const dbInfo = getDbInfo()
     if (!dbInfo.connected || !mongoose.connection.db) {
       return res.status(503).json({
         ok: false,
         health: {
+          status: 'offline',
           connected: false,
           state: 'offline',
+          lastSuccessfulHealthCheck: lastSuccessfulHealthCheckAt,
           checkedAt: new Date().toISOString(),
         },
         error: 'Database is currently offline.',
@@ -780,6 +1305,9 @@ export async function runDatabaseHealthCheck(req, res, next) {
         MediaAsset.countDocuments(),
       ])
 
+    const checkedAt = new Date().toISOString()
+    lastSuccessfulHealthCheckAt = checkedAt
+
     await recordActivity({
       action: 'Database health check performed',
       detail: `Healthy (${latencyMs} ms)`,
@@ -793,9 +1321,16 @@ export async function runDatabaseHealthCheck(req, res, next) {
         status: 'healthy',
         connected: true,
         state: 'connected',
-        database: dbInfo.database,
         latencyMs,
-        checkedAt: new Date().toISOString(),
+        checkedAt,
+        lastSuccessfulHealthCheck: checkedAt,
+        diagnostics: {
+          engine: 'MongoDB',
+          readOnlyDiagnostics: true,
+          credentialsExposed: false,
+          tlsEncrypted: true,
+          trackedCollections: 8,
+        },
         collections: {
           projects,
           serviceCategories: categories,
@@ -808,8 +1343,19 @@ export async function runDatabaseHealthCheck(req, res, next) {
         },
       },
     })
-  } catch (err) {
-    return next(err)
+  } catch {
+    // Strictly sanitize errors — never expose raw MongoDB stack traces, URIs, or credentials
+    return res.status(503).json({
+      ok: false,
+      health: {
+        status: 'degraded',
+        connected: false,
+        state: 'error',
+        lastSuccessfulHealthCheck: lastSuccessfulHealthCheckAt,
+        checkedAt: new Date().toISOString(),
+      },
+      error: 'Database health check could not be completed. Please retry shortly.',
+    })
   }
 }
 

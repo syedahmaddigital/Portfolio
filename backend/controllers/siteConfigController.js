@@ -109,13 +109,38 @@ export async function getPublicSiteConfig(_req, res, next) {
   }
 }
 
-export async function getAdminSiteConfig(_req, res, next) {
+export async function getAdminSiteConfig(req, res, next) {
   try {
     if (!isDbConnected()) {
       return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
     }
+    const role = req.admin?.role
+    const canReadHomepage = hasPermission(role, PERMISSIONS.HOMEPAGE_READ)
+    const canReadSettings = hasPermission(role, PERMISSIONS.SETTINGS_READ)
+    const canEditSettings = hasPermission(role, PERMISSIONS.SETTINGS_WRITE)
+
     const doc = await SiteConfig.findOne({ key: 'main' }).lean()
-    return res.json({ ok: true, config: mergeConfig(doc) })
+    const merged = mergeConfig(doc)
+
+    const config = {
+      updatedAt: merged.updatedAt,
+    }
+    if (canReadHomepage) {
+      config.homepage = merged.homepage
+    }
+    if (canReadSettings) {
+      config.settings = merged.settings
+      config.legal = merged.legal
+    }
+
+    return res.json({
+      ok: true,
+      access: {
+        canEditHomepage: hasPermission(role, PERMISSIONS.HOMEPAGE_WRITE),
+        canEditSettings,
+      },
+      config,
+    })
   } catch (err) {
     return next(err)
   }
@@ -201,18 +226,55 @@ export async function updateAdminSiteConfig(req, res, next) {
       { upsert: true, returnDocument: 'after' },
     ).lean()
 
-    const actionLabel = body.homepage
-      ? 'Homepage content updated'
-      : body.legal
-        ? 'Legal pages updated'
-        : 'Website settings updated'
+    const maintenanceChanged =
+      body.settings &&
+      typeof body.settings.maintenanceMode === 'boolean' &&
+      Boolean(body.settings.maintenanceMode) !== Boolean(current.settings.maintenanceMode)
 
-    await recordActivity({
-      action: actionLabel,
-      detail: nextSettings.maintenanceMode ? 'Maintenance mode enabled' : nextSettings.agencyName,
-      category: 'auth',
-      actor: req.admin?.name || 'Admin',
-    })
+    const activities = []
+    if (maintenanceChanged) {
+      activities.push(
+        recordActivity({
+          action: nextSettings.maintenanceMode
+            ? 'Maintenance mode enabled'
+            : 'Maintenance mode disabled',
+          detail: nextSettings.agencyName,
+          category: 'auth',
+          actor: req.admin?.name || 'Admin',
+        }),
+      )
+    }
+    if (body.homepage) {
+      activities.push(
+        recordActivity({
+          action: 'Homepage content updated',
+          detail: nextHomepage.heroHeadingLine1 || nextSettings.agencyName,
+          category: 'auth',
+          actor: req.admin?.name || 'Admin',
+        }),
+      )
+    }
+    if (body.legal) {
+      activities.push(
+        recordActivity({
+          action: 'Legal pages updated',
+          detail: nextSettings.agencyName,
+          category: 'auth',
+          actor: req.admin?.name || 'Admin',
+        }),
+      )
+    }
+    if (body.settings && !maintenanceChanged) {
+      activities.push(
+        recordActivity({
+          action: 'Website settings updated',
+          detail: nextSettings.agencyName,
+          category: 'auth',
+          actor: req.admin?.name || 'Admin',
+        }),
+      )
+    }
+    await Promise.all(activities)
 
     return res.json({ ok: true, config: mergeConfig(updated) })
   } catch (err) {

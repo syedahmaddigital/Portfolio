@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useOutletContext, useSearchParams } from 'react-router-dom'
-import { PERMISSIONS } from '../../config/rbac.js'
 import {
   createAdminTeamMember,
   deleteAdminTeamMember,
@@ -20,6 +19,7 @@ import {
   prepareImageForUpload,
   wordCountTone,
 } from './adminUtils.js'
+import { PERMISSIONS, usePermissions } from './permissions/index.js'
 import { ConfirmDialog } from './projects/ProjectModals.jsx'
 import { useModalLock } from './useModalLock.js'
 
@@ -516,7 +516,8 @@ function TeamMemberModal({
 }
 
 export default function AdminTeamPage() {
-  const { token, can, overview, refreshData, notify, setUploadedAssets } = useOutletContext()
+  const { token, overview, refreshData, notify, setUploadedAssets } = useOutletContext()
+  const { can } = usePermissions()
   const [searchParams, setSearchParams] = useSearchParams()
   const canDelete = can(PERMISSIONS.TEAM_DELETE)
 

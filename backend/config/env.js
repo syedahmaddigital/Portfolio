@@ -12,6 +12,19 @@ const defaultOrigins =
 
 const rawOrigins = process.env.CLIENT_ORIGIN || defaultOrigins
 
+function resolveTrustedAppUrl(raw) {
+  const candidate = String(raw || '').trim().replace(/\/+$/, '')
+  if (/^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(candidate)) return candidate
+  if (/^http:\/\/(localhost|127\.0\.0\.1)(?::\d+)?$/i.test(candidate)) return candidate
+  return 'https://syedahmad.site'
+}
+
+const parsedExpiryHours = Number(process.env.INVITATION_EXPIRY_HOURS)
+const invitationExpiryHours =
+  Number.isFinite(parsedExpiryHours) && parsedExpiryHours >= 1 && parsedExpiryHours <= 168
+    ? Math.round(parsedExpiryHours)
+    : 24
+
 export const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
   port: Number(process.env.PORT) || 5000,
@@ -28,6 +41,17 @@ export const env = {
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean),
+  appUrl: resolveTrustedAppUrl(process.env.APP_URL),
+  invitationExpiryHours,
+  mail: {
+    resendApiKey: (process.env.RESEND_API_KEY || '').trim(),
+    from: (
+      process.env.EMAIL_FROM ||
+      process.env.MAIL_FROM ||
+      'Syed Ahmad Digital <admin@auth.syedahmad.site>'
+    ).trim(),
+    allowDevEmails: String(process.env.ALLOW_DEV_EMAILS || '').toLowerCase() === 'true',
+  },
   cloudinary: {
     cloudName: (process.env.CLOUDINARY_CLOUD_NAME || '').trim(),
     apiKey: (process.env.CLOUDINARY_API_KEY || '').trim(),

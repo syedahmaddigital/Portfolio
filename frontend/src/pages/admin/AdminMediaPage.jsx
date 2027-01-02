@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useOutletContext } from 'react-router-dom'
-import { PERMISSIONS } from '../../config/rbac.js'
 import { adminMediaApi, broadcastSiteSync } from '../../services/adminCmsApi.js'
 import {
   adminInputCls,
@@ -10,6 +9,7 @@ import {
   readFileAsDataUrl,
 } from './adminUtils.js'
 import ImageCropModal from './media/ImageCropModal.jsx'
+import { PERMISSIONS, usePermissions } from './permissions/index.js'
 import { useModalLock } from './useModalLock.js'
 
 function formatSize(bytes) {
@@ -19,8 +19,9 @@ function formatSize(bytes) {
 }
 
 export default function AdminMediaPage() {
-  const { token, can, overview, refreshData, notify } = useOutletContext()
-  const canDeleteMedia = typeof can === 'function' ? can(PERMISSIONS.MEDIA_DELETE) : true
+  const { token, overview, refreshData, notify } = useOutletContext()
+  const { can } = usePermissions()
+  const canDeleteMedia = can(PERMISSIONS.MEDIA_DELETE)
   const [assets, setAssets] = useState([])
   const [stats, setStats] = useState({ total: 0, inUse: 0, unused: 0, totalBytes: 0 })
   const [loading, setLoading] = useState(true)

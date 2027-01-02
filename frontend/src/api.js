@@ -297,6 +297,26 @@ export async function completePasswordReset({ email, code, newPassword }) {
   return parseJsonResponse(res, 'Could not reset password.')
 }
 
+export async function fetchInvitationDetails(inviteToken) {
+  const res = await fetch(`${API}/api/auth/invitations/${encodeURIComponent(inviteToken)}`, {
+    cache: 'no-store',
+    headers: { Accept: 'application/json' },
+  })
+  return parseJsonResponse(res, 'Invitation link is invalid or has expired.')
+}
+
+export async function acceptInvitation({ token, password }) {
+  const res = await fetch(`${API}/api/auth/invitations/accept`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({ token, password }),
+  })
+  return parseJsonResponse(res, 'Could not accept invitation.')
+}
+
 export async function fetchAdminProfile(token) {
   const res = await fetch(`${API}/api/auth/me`, {
     cache: 'no-store',
