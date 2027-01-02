@@ -50,6 +50,14 @@ app.use(express.json({ limit: '50kb' }))
 app.get('/sitemap.xml', getDynamicSitemap)
 
 // MVC API routes
+app.use('/api/admin', (_req, res, next) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private')
+  next()
+})
+app.use('/api/auth', (_req, res, next) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private')
+  next()
+})
 app.use('/api', apiRoutes)
 
 // Serve built production frontend on the same live domain when frontend/dist exists;

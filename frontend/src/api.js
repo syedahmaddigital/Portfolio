@@ -299,6 +299,7 @@ export async function completePasswordReset({ email, code, newPassword }) {
 
 export async function fetchAdminProfile(token) {
   const res = await fetch(`${API}/api/auth/me`, {
+    cache: 'no-store',
     headers: authHeaders(token),
   })
   return parseJsonResponse(res, 'Session expired. Please sign in again.')
@@ -315,6 +316,7 @@ export async function updateAdminPassword(token, payload) {
 
 export async function fetchAdminOverview(token) {
   const res = await fetch(`${API}/api/admin/overview`, {
+    cache: 'no-store',
     headers: authHeaders(token),
   })
   return parseJsonResponse(res, 'Could not load admin dashboard data.')

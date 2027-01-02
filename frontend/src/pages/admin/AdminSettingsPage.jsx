@@ -58,6 +58,31 @@ export default function AdminSettingsPage() {
     }
   }, [token, notify])
 
+  const handleToggleMaintenance = async () => {
+    if (!token || !settings || saving) return
+    const nextValue = !settings.maintenanceMode
+    const nextSettings = { ...settings, maintenanceMode: nextValue }
+    setSettings(nextSettings)
+    setSaving(true)
+    try {
+      const res = await adminSiteConfigApi.update(token, { settings: nextSettings })
+      setSettings(res.config.settings)
+      broadcastSiteSync('sa-site-config-sync')
+      await refreshData()
+      notify(
+        'ok',
+        nextValue
+          ? 'Maintenance Mode enabled. Public visitors will see the maintenance screen.'
+          : 'Maintenance Mode disabled. Your website is now live.',
+      )
+    } catch (err) {
+      setSettings(settings)
+      notify('error', err.message || 'Could not update maintenance mode.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const handleSave = async (e) => {
     e?.preventDefault?.()
     if (!token || !settings || saving) return
@@ -387,8 +412,9 @@ export default function AdminSettingsPage() {
               type="button"
               role="switch"
               aria-checked={Boolean(settings.maintenanceMode)}
-              onClick={() => setSettings((s) => ({ ...s, maintenanceMode: !s.maintenanceMode }))}
-              className={`relative inline-flex h-7 w-13 shrink-0 items-center rounded-full border transition-colors ${
+              disabled={saving}
+              onClick={handleToggleMaintenance}
+              className={`relative inline-flex h-7 w-13 shrink-0 items-center rounded-full border transition-colors disabled:opacity-55 ${
                 settings.maintenanceMode ? 'border-amber-400 bg-amber-400' : 'border-line-strong bg-surface'
               }`}
             >

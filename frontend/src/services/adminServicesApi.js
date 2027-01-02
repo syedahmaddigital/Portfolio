@@ -11,6 +11,7 @@ async function requestJson(url, { method = 'GET', token, body, fallbackError } =
   try {
     res = await fetch(url, {
       method,
+      cache: 'no-store',
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     })

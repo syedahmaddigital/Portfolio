@@ -109,6 +109,32 @@ export default function AdminHomepagePage() {
     }
   }
 
+  const handleToggleSection = async (secKey, secLabel) => {
+    if (!token || !homepage || busyKey) return
+    const nextEnabled = !(homepage.sections?.[secKey] !== false)
+    const prevHomepage = homepage
+    const nextHomepage = {
+      ...homepage,
+      sections: {
+        ...(homepage.sections || {}),
+        [secKey]: nextEnabled,
+      },
+    }
+    setHomepage(nextHomepage)
+    setBusyKey(`sec-${secKey}`)
+    try {
+      const res = await adminSiteConfigApi.update(token, { homepage: nextHomepage })
+      setHomepage(res.config.homepage)
+      broadcastSiteSync('sa-site-config-sync')
+      notify('ok', `${secLabel} is now ${nextEnabled ? 'visible' : 'hidden'} on the homepage.`)
+    } catch (err) {
+      setHomepage(prevHomepage)
+      notify('error', err.message || 'Could not update section visibility.')
+    } finally {
+      setBusyKey('')
+    }
+  }
+
   const toggleProjectFlag = async (project, field) => {
     if (!token || busyKey) return
     const key = `proj-${project.id}-${field}`
@@ -665,16 +691,9 @@ export default function AdminHomepagePage() {
                     </span>
                     <ToggleSwitch
                       checked={enabled}
+                      disabled={busyKey === `sec-${sec.key}`}
                       label={`Toggle ${sec.label}`}
-                      onChange={() =>
-                        setHomepage((h) => ({
-                          ...h,
-                          sections: {
-                            ...(h.sections || {}),
-                            [sec.key]: !enabled,
-                          },
-                        }))
-                      }
+                      onChange={() => handleToggleSection(sec.key, sec.label)}
                     />
                   </div>
                 </div>
