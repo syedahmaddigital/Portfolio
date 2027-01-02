@@ -1,6 +1,7 @@
 import mongoose from 'mongoose'
 import { isCloudinaryConfigured, uploadImageToCloudinary } from '../config/cloudinary.js'
 import { getDbInfo, isDbConnected } from '../config/db.js'
+import { PERMISSIONS, hasPermission } from '../config/rbac.js'
 import ActivityLog from '../models/ActivityLog.js'
 import BlogPost from '../models/BlogPost.js'
 import Message from '../models/Message.js'
@@ -817,6 +818,13 @@ export async function createAdminBlog(req, res, next) {
     const baseSlug = toSlug(body.slug || title)
     const existing = await BlogPost.findOne({ slug: baseSlug }).lean()
     const slug = existing ? `${baseSlug}-${Date.now().toString().slice(-4)}` : baseSlug
+    const canPublish = hasPermission(req.admin?.role, PERMISSIONS.BLOGS_PUBLISH)
+    if (body.status === 'published' && !canPublish) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Team Members can save blog drafts, but only Co-Founders or Super Admin can publish.',
+      })
+    }
     const status = body.status === 'published' ? 'published' : 'draft'
 
     const created = await BlogPost.create({
@@ -875,6 +883,12 @@ export async function updateAdminBlog(req, res, next) {
     if (body.seoDescription !== undefined) update.seoDescription = String(body.seoDescription).trim()
     if (body.canonicalUrl !== undefined) update.canonicalUrl = String(body.canonicalUrl).trim()
     if (body.status !== undefined && ['draft', 'published'].includes(body.status)) {
+      if (body.status === 'published' && !hasPermission(req.admin?.role, PERMISSIONS.BLOGS_PUBLISH)) {
+        return res.status(403).json({
+          ok: false,
+          error: 'Only Co-Founders or Super Admin can publish blog articles.',
+        })
+      }
       update.status = body.status
       if (body.status === 'published') update.publishedAt = new Date()
     }

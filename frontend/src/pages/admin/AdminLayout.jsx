@@ -9,6 +9,7 @@ import {
   verifyAdmin2FA,
 } from '../../api.js'
 import SEO from '../../components/ui/SEO.jsx'
+import { PERMISSIONS, getRoleLabel, hasPermission } from '../../config/rbac.js'
 import { brand } from '../../data.js'
 import { ADMIN_TOKEN_KEY, adminInputCls, formatAdminDate } from './adminUtils.js'
 
@@ -354,18 +355,27 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
   const normalizedPath = pathname.replace(/\/+$/, '') || '/admin'
   const pageTitle = ROUTE_TITLES[normalizedPath] || 'Overview'
 
-  const navItems = [
-    { id: 'overview', to: '/admin', label: 'Overview', end: true },
-    { id: 'homepage', to: '/admin/homepage', label: 'Homepage' },
-    { id: 'inquiries', to: '/admin/inquiries', label: 'Inquiries', badge: stats.newMessagesCount || 0 },
-    { id: 'projects', to: '/admin/projects', label: 'Projects', badge: stats.projectsCount || 0 },
-    { id: 'services', to: '/admin/services', label: 'Services', badge: stats.servicesCount || 87 },
-    { id: 'team', to: '/admin/team', label: 'Team Members', badge: stats.teamCount || 0 },
-    { id: 'blogs', to: '/admin/blogs', label: 'Blogs & SEO', badge: stats.publishedBlogsCount || 0 },
-    { id: 'media', to: '/admin/media', label: 'Media Library' },
-    { id: 'settings', to: '/admin/settings', label: 'Website Settings' },
-    { id: 'security', to: '/admin/security', label: 'Security' },
+  const allNavItems = [
+    { id: 'overview', to: '/admin', label: 'Overview', end: true, permission: PERMISSIONS.DASHBOARD_VIEW },
+    { id: 'homepage', to: '/admin/homepage', label: 'Homepage', permission: PERMISSIONS.HOMEPAGE_READ },
+    { id: 'inquiries', to: '/admin/inquiries', label: 'Inquiries', badge: stats.newMessagesCount || 0, permission: PERMISSIONS.INQUIRIES_READ },
+    { id: 'projects', to: '/admin/projects', label: 'Projects', badge: stats.projectsCount || 0, permission: PERMISSIONS.PROJECTS_READ },
+    { id: 'services', to: '/admin/services', label: 'Services', badge: stats.servicesCount || 87, permission: PERMISSIONS.SERVICES_READ },
+    { id: 'team', to: '/admin/team', label: 'Team Members', badge: stats.teamCount || 0, permission: PERMISSIONS.TEAM_READ },
+    { id: 'blogs', to: '/admin/blogs', label: 'Blogs & SEO', badge: stats.publishedBlogsCount || 0, permission: PERMISSIONS.BLOGS_READ },
+    { id: 'media', to: '/admin/media', label: 'Media Library', permission: PERMISSIONS.MEDIA_READ },
+    { id: 'settings', to: '/admin/settings', label: 'Website Settings', permission: PERMISSIONS.SETTINGS_READ },
+    { id: 'security', to: '/admin/security', label: 'Security', permission: PERMISSIONS.SECURITY_SELF },
   ]
+
+  const navItems = admin?.role
+    ? allNavItems.filter((item) => hasPermission(admin.role, item.permission))
+    : allNavItems
+
+  const can = useCallback(
+    (permission) => hasPermission(admin?.role, permission),
+    [admin?.role],
+  )
 
   if (!token) {
     return (
@@ -853,11 +863,13 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
               {/* Admin Chip */}
               <div className="hidden items-center gap-2.5 rounded-[10px] border border-line bg-surface px-3 py-1.5 xl:flex">
                 <span className="grid h-7 w-7 place-content-center rounded-md bg-brand text-[11px] font-extrabold text-navy">
-                  SA
+                  {(admin?.fullName || admin?.name || 'SA').slice(0, 2).toUpperCase()}
                 </span>
                 <span className="text-[12.5px] leading-tight">
-                  <span className="block font-semibold text-foreground">{admin?.name || 'Admin'}</span>
-                  <span className="block text-[11px] text-secondary">{admin?.email || 'syedahmaddigital@gmail.com'}</span>
+                  <span className="block font-semibold text-foreground">{admin?.fullName || admin?.name || 'Admin'}</span>
+                  <span className="block text-[11px] text-accent-text">
+                    {admin?.role ? getRoleLabel(admin.role) : admin?.email || 'Super Admin'}
+                  </span>
                 </span>
               </div>
             </div>
@@ -897,6 +909,7 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
                   setSessionToken: setToken,
                   clearSession,
                   admin,
+                  can,
                   overview,
                   refreshData,
                   notify,

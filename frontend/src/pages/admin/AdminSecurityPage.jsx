@@ -1,48 +1,53 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useOutletContext } from 'react-router-dom'
 import { updateAdminPassword } from '../../api.js'
+import {
+  ACCOUNT_STATUSES,
+  ACCOUNT_STATUS_LIST,
+  PERMISSIONS,
+  ROLES,
+  ROLE_LIST,
+  ROLE_METADATA,
+  getRoleLabel,
+  hasPermission,
+} from '../../config/rbac.js'
 import { adminSecurityApi } from '../../services/adminCmsApi.js'
 import { ADMIN_TOKEN_KEY, adminInputCls, formatAdminDate } from './adminUtils.js'
 import { ConfirmDialog } from './projects/ProjectModals.jsx'
+import { useModalLock } from './useModalLock.js'
 
-const ROLE_CARDS = [
-  {
-    role: 'super_admin',
-    label: 'Super Admin',
-    badge: 'Full Access',
-    badgeCls: 'border-brand/40 bg-brand/12 text-accent-text',
-    summary: 'Unrestricted agency owner control across content, users, security, and backups.',
-    permissions: [
-      'Manage Projects, Services, Team & Blogs',
-      'Website Settings, Maintenance & Legal Pages',
-      'User Roles, 2FA Controls & Database Backups',
-    ],
-  },
-  {
-    role: 'editor',
-    label: 'Editor',
-    badge: 'Content & CRM',
-    badgeCls: 'border-indigo-400/40 bg-indigo-500/12 text-indigo-300 [html[data-theme="light"]_&]:text-indigo-800',
-    summary: 'Create, edit, and publish website content and handle client inquiries.',
-    permissions: [
-      'Publish Projects, Services, Team & Blogs',
-      'Edit Homepage Copy & Upload Media Library',
-      'No access to Role Management or Backups',
-    ],
-  },
-  {
-    role: 'viewer',
-    label: 'Viewer',
-    badge: 'Read-Only',
-    badgeCls: 'border-line-strong bg-canvas text-secondary',
-    summary: 'Inspect analytics, portfolio, client inquiries, and activity logs safely.',
-    permissions: [
-      'View Dashboard KPIs & Recent Activity',
-      'Read Client Inquiries & Published Content',
-      'Cannot modify, publish, or delete data',
-    ],
-  },
-]
+const ROLE_BADGE_STYLES = {
+  [ROLES.SUPER_ADMIN]: 'border-brand/40 bg-brand/12 text-accent-text',
+  [ROLES.CO_FOUNDER]:
+    'border-indigo-400/40 bg-indigo-500/12 text-indigo-300 [html[data-theme="light"]_&]:text-indigo-800',
+  [ROLES.TEAM_MEMBER]: 'border-line-strong bg-canvas text-secondary',
+}
+
+function accountStatusStyle(status) {
+  switch (status) {
+    case ACCOUNT_STATUSES.ACTIVE:
+      return {
+        pill: 'border-emerald-400/35 bg-emerald-500/10 text-emerald-300 [html[data-theme="light"]_&]:text-emerald-800',
+        dot: 'bg-emerald-400',
+      }
+    case ACCOUNT_STATUSES.PENDING:
+      return {
+        pill: 'border-amber-400/40 bg-amber-500/10 text-amber-300 [html[data-theme="light"]_&]:text-amber-800',
+        dot: 'bg-amber-400',
+      }
+    case ACCOUNT_STATUSES.SUSPENDED:
+      return {
+        pill: 'border-orange-400/40 bg-orange-500/10 text-orange-300 [html[data-theme="light"]_&]:text-orange-800',
+        dot: 'bg-orange-400',
+      }
+    default:
+      return {
+        pill: 'border-rose-400/40 bg-rose-500/10 text-rose-300 [html[data-theme="light"]_&]:text-rose-800',
+        dot: 'bg-rose-400',
+      }
+  }
+}
 
 function getInitials(name, email) {
   const src = String(name || email || '').trim()
@@ -135,7 +140,7 @@ function CheckIcon({ className = 'h-3.5 w-3.5' }) {
 
 export default function AdminSecurityPage() {
   const { token, setSessionToken, clearSession, refreshData, notify } = useOutletContext()
-  const [activeTab, setActiveTab] = useState('account') // 'account' | 'history' | 'roles' | 'backups'
+  const [activeTab, setActiveTab] = useState('account') // 'account' | 'history' | 'roles' | 'governance'
   const [loading, setLoading] = useState(true)
   const [data, setData] = useState(null)
 
@@ -151,20 +156,36 @@ export default function AdminSecurityPage() {
   const [disablePwd, setDisablePwd] = useState('')
   const [twoFaBusy, setTwoFaBusy] = useState(false)
 
-  // Logout all devices
+  // Logout all own devices
   const [logoutBusy, setLogoutBusy] = useState(false)
 
   // Login history filter
-  const [historyFilter, setHistoryFilter] = useState('all') // 'all' | 'success' | 'failed'
+  const [historyFilter, setHistoryFilter] = useState('all')
 
-  // New Admin User (RBAC)
-  const [newUser, setNewUser] = useState({ name: '', email: '', password: '', role: 'editor' })
+  // Invite Dashboard User (SUPER_ADMIN only)
+  const [inviteOpen, setInviteOpen] = useState(false)
+  const [userSearch, setUserSearch] = useState('')
+  const [userRoleFilter, setUserRoleFilter] = useState('all')
+  const [newUser, setNewUser] = useState({
+    fullName: '',
+    email: '',
+    password: '',
+    role: ROLES.TEAM_MEMBER,
+    accountStatus: ACCOUNT_STATUSES.ACTIVE,
+  })
   const [showNewUserPwd, setShowNewUserPwd] = useState(false)
   const [userBusy, setUserBusy] = useState(false)
+  const [revokingId, setRevokingId] = useState('')
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deletingUser, setDeletingUser] = useState(false)
 
-  // Backup Download
+  useModalLock(inviteOpen, () => setInviteOpen(false))
+
+  // Global Security & Invitation Settings (SUPER_ADMIN only)
+  const [secSettings, setSecSettings] = useState(null)
+  const [secSettingsBusy, setSecSettingsBusy] = useState(false)
+
+  // Backup Download (SUPER_ADMIN only)
   const [backupBusy, setBackupBusy] = useState(false)
 
   const loadSecurity = useCallback(async () => {
@@ -172,6 +193,7 @@ export default function AdminSecurityPage() {
     try {
       const res = await adminSecurityApi.getOverview(token)
       setData(res)
+      if (res.securitySettings) setSecSettings(res.securitySettings)
     } catch (err) {
       notify('error', err.message || 'Could not load security center.')
     } finally {
@@ -185,7 +207,9 @@ export default function AdminSecurityPage() {
     adminSecurityApi
       .getOverview(token)
       .then((res) => {
-        if (active) setData(res)
+        if (!active) return
+        setData(res)
+        if (res.securitySettings) setSecSettings(res.securitySettings)
       })
       .catch((err) => {
         if (active) notify('error', err.message || 'Could not load security center.')
@@ -256,7 +280,7 @@ export default function AdminSecurityPage() {
       setSetupData(null)
       setTotpCode('')
       await Promise.all([loadSecurity(), refreshData()])
-      notify('ok', 'Two-Factor Authentication enabled! Save your backup codes now.')
+      notify('ok', 'Two-Factor Authentication enabled! Save your recovery codes now.')
     } catch (err) {
       notify('error', err.message || 'Invalid 6-digit code.')
     } finally {
@@ -320,11 +344,18 @@ export default function AdminSecurityPage() {
     setUserBusy(true)
     try {
       await adminSecurityApi.createUser(token, newUser)
-      setNewUser({ name: '', email: '', password: '', role: 'editor' })
+      setNewUser({
+        fullName: '',
+        email: '',
+        password: '',
+        role: secSettings?.defaultInviteRole || ROLES.TEAM_MEMBER,
+        accountStatus: secSettings?.defaultInviteStatus || ACCOUNT_STATUSES.ACTIVE,
+      })
+      setInviteOpen(false)
       await loadSecurity()
-      notify('ok', 'New admin user added.')
+      notify('ok', 'Dashboard user invited successfully.')
     } catch (err) {
-      notify('error', err.message || 'Could not create admin user.')
+      notify('error', err.message || 'Could not invite dashboard user.')
     } finally {
       setUserBusy(false)
     }
@@ -334,9 +365,23 @@ export default function AdminSecurityPage() {
     try {
       await adminSecurityApi.updateUser(token, userId, patch)
       await loadSecurity()
-      notify('ok', 'User permissions updated.')
+      notify('ok', 'User role or account status updated.')
     } catch (err) {
       notify('error', err.message || 'Could not update user.')
+    }
+  }
+
+  const handleRevokeUserSessions = async (user) => {
+    if (!token || revokingId) return
+    setRevokingId(user.id)
+    try {
+      const res = await adminSecurityApi.revokeUserSessions(token, user.id)
+      await loadSecurity()
+      notify('ok', res.message || `Revoked active sessions for ${user.email}.`)
+    } catch (err) {
+      notify('error', err.message || 'Could not revoke user sessions.')
+    } finally {
+      setRevokingId('')
     }
   }
 
@@ -347,11 +392,26 @@ export default function AdminSecurityPage() {
       await adminSecurityApi.deleteUser(token, deleteTarget.id)
       setDeleteTarget(null)
       await loadSecurity()
-      notify('ok', `Removed admin access for ${deleteTarget.email}.`)
+      notify('ok', `Removed dashboard account for ${deleteTarget.email}.`)
     } catch (err) {
-      notify('error', err.message || 'Could not remove user.')
+      notify('error', err.message || 'Could not remove dashboard user.')
     } finally {
       setDeletingUser(false)
+    }
+  }
+
+  const handleSaveGlobalSettings = async (e) => {
+    e.preventDefault()
+    if (!token || !secSettings || secSettingsBusy) return
+    setSecSettingsBusy(true)
+    try {
+      const res = await adminSecurityApi.updateSecuritySettings(token, secSettings)
+      setSecSettings(res.securitySettings)
+      notify('ok', 'Global security and invitation settings saved.')
+    } catch (err) {
+      notify('error', err.message || 'Could not save global security settings.')
+    } finally {
+      setSecSettingsBusy(false)
     }
   }
 
@@ -376,8 +436,27 @@ export default function AdminSecurityPage() {
     return list
   }, [data?.loginHistory, historyFilter])
 
+  const filteredAdmins = useMemo(() => {
+    const q = userSearch.trim().toLowerCase()
+    return (data?.admins || []).filter((u) => {
+      if (userRoleFilter !== 'all' && u.role !== userRoleFilter) return false
+      if (
+        q &&
+        !(u.fullName || '').toLowerCase().includes(q) &&
+        !(u.email || '').toLowerCase().includes(q)
+      ) {
+        return false
+      }
+      return true
+    })
+  }, [data?.admins, userSearch, userRoleFilter])
+
   const roleCounts = useMemo(() => {
-    const map = { super_admin: 0, editor: 0, viewer: 0 }
+    const map = {
+      [ROLES.SUPER_ADMIN]: 0,
+      [ROLES.CO_FOUNDER]: 0,
+      [ROLES.TEAM_MEMBER]: 0,
+    }
     ;(data?.admins || []).forEach((u) => {
       if (map[u.role] !== undefined) map[u.role] += 1
     })
@@ -399,15 +478,24 @@ export default function AdminSecurityPage() {
   }
 
   const currentAdmin = data.currentAdmin
-  const isSuperAdmin = currentAdmin?.role === 'super_admin'
+  const role = currentAdmin?.role
+  const isSuperAdmin = role === ROLES.SUPER_ADMIN
+  const canViewAudit = hasPermission(role, PERMISSIONS.SECURITY_AUDIT_LOGS)
+  const canViewUsers = hasPermission(role, PERMISSIONS.USERS_READ)
+  const canManageUsers = hasPermission(role, PERMISSIONS.USERS_INVITE)
+  const canManageGlobal = hasPermission(role, PERMISSIONS.SECURITY_MANAGE_GLOBAL)
+  const canExportBackup = hasPermission(role, PERMISSIONS.BACKUPS_EXPORT)
+
   const strength = passwordStrength(pwdForm.newPassword)
 
   const TABS = [
-    { id: 'account', label: 'Password & 2FA', icon: <LockIcon /> },
-    { id: 'history', label: 'Login History', count: data.loginHistory?.length || 0, icon: <ClockIcon /> },
-    { id: 'roles', label: 'Roles & Users', count: data.admins?.length || 0, icon: <UsersIcon /> },
-    { id: 'backups', label: 'Database Backups', icon: <DatabaseIcon /> },
-  ]
+    { id: 'account', label: 'Password & 2FA', icon: <LockIcon />, visible: true },
+    { id: 'history', label: 'Login History', count: data.loginHistory?.length || 0, icon: <ClockIcon />, visible: canViewAudit },
+    { id: 'roles', label: 'Roles & Users', count: data.admins?.length || 0, icon: <UsersIcon />, visible: canViewUsers },
+    { id: 'governance', label: 'Policies & Backups', icon: <DatabaseIcon />, visible: canManageGlobal || canExportBackup },
+  ].filter((t) => t.visible)
+
+  const effectiveTab = TABS.some((t) => t.id === activeTab) ? activeTab : 'account'
 
   return (
     <div className="space-y-6">
@@ -420,10 +508,10 @@ export default function AdminSecurityPage() {
             </span>
             <div>
               <h2 className="font-display text-[19px] font-extrabold tracking-[-0.025em] text-foreground sm:text-[21px]">
-                Security &amp; Access Control
+                Security &amp; Role-Based Access Control
               </h2>
               <p className="mt-0.5 text-[13.5px] text-secondary">
-                Manage Two-Factor Authentication, active sessions, audit logs, role permissions, and full database backups.
+                Three fixed dashboard authorization roles (Super Admin, Co-Founder, Team Member) — kept strictly separate from public job titles.
               </p>
             </div>
           </div>
@@ -444,8 +532,8 @@ export default function AdminSecurityPage() {
               <span>2FA: {currentAdmin?.twoFactorEnabled ? 'Protected' : 'Not Enabled'}</span>
             </span>
 
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-brand/35 bg-brand/10 px-3 py-1 text-[11.5px] font-semibold uppercase tracking-wider text-accent-text">
-              {currentAdmin?.role?.replace('_', ' ') || 'Super Admin'}
+            <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-semibold uppercase tracking-wider ${ROLE_BADGE_STYLES[role] || ROLE_BADGE_STYLES[ROLES.TEAM_MEMBER]}`}>
+              {getRoleLabel(role)}
             </span>
           </div>
         </div>
@@ -458,7 +546,7 @@ export default function AdminSecurityPage() {
         className="flex flex-wrap gap-1.5 rounded-[12px] border border-line bg-surface/80 p-1.5"
       >
         {TABS.map((tab) => {
-          const active = activeTab === tab.id
+          const active = effectiveTab === tab.id
           return (
             <button
               key={tab.id}
@@ -488,10 +576,9 @@ export default function AdminSecurityPage() {
         })}
       </div>
 
-      {/* TAB 1: PASSWORD, 2FA & SESSIONS */}
-      {activeTab === 'account' && (
+      {/* TAB 1: OWN PASSWORD, 2FA & SESSIONS */}
+      {effectiveTab === 'account' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Change Password */}
           <form
             onSubmit={handlePasswordChange}
             className="flex flex-col justify-between space-y-4 rounded-[14px] border border-line bg-surface p-5 sm:p-6 lg:col-span-6"
@@ -504,7 +591,7 @@ export default function AdminSecurityPage() {
                 <div>
                   <h3 className="font-display text-[16.5px] font-bold text-foreground">Change Password</h3>
                   <p className="mt-0.5 text-[12.5px] text-secondary">
-                    Rotating your password immediately signs out all other active devices.
+                    Updates your own password and automatically revokes your other active sessions.
                   </p>
                 </div>
               </div>
@@ -584,7 +671,6 @@ export default function AdminSecurityPage() {
             </div>
           </form>
 
-          {/* Two-Factor Authentication */}
           <div className="flex flex-col justify-between space-y-4 rounded-[14px] border border-line bg-surface p-5 sm:p-6 lg:col-span-6">
             <div className="space-y-4">
               <div className="flex items-start justify-between gap-3">
@@ -597,7 +683,7 @@ export default function AdminSecurityPage() {
                       Two-Factor Authentication
                     </h3>
                     <p className="mt-0.5 text-[12.5px] text-secondary">
-                      Protect sign-in with Google Authenticator, Authy, or 1Password (TOTP).
+                      Protect your sign-in with Google Authenticator, Authy, or 1Password (TOTP).
                     </p>
                   </div>
                 </div>
@@ -619,7 +705,7 @@ export default function AdminSecurityPage() {
                     Save Your One-Time Recovery Codes
                   </p>
                   <p className="text-[12px] text-secondary">
-                    Store these somewhere safe. Each code works once if you lose access to your authenticator app.
+                    Store these securely. Each code works once if you lose access to your authenticator app.
                   </p>
                   <div className="grid grid-cols-2 gap-2 pt-1 font-mono text-[13px] font-semibold text-foreground sm:grid-cols-3">
                     {backupCodes.map((c) => (
@@ -721,14 +807,13 @@ export default function AdminSecurityPage() {
             )}
           </div>
 
-          {/* Logout All Devices */}
           <div className="flex flex-col justify-between gap-4 rounded-[14px] border border-line bg-surface p-5 sm:flex-row sm:items-center sm:p-6 lg:col-span-12">
             <div>
               <h3 className="font-display text-[16.5px] font-bold text-foreground">
-                Active Sessions &amp; Device Revocation
+                Your Active Sessions
               </h3>
               <p className="mt-0.5 text-[13px] text-secondary">
-                Sign out old sessions across all browsers and phones instantly (Session generation #{currentAdmin?.tokenVersion || 0}).
+                Sign out your own sessions across browsers and phones instantly (Session version #{currentAdmin?.sessionVersion ?? 0}).
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -754,7 +839,7 @@ export default function AdminSecurityPage() {
       )}
 
       {/* TAB 2: LOGIN HISTORY */}
-      {activeTab === 'history' && (
+      {effectiveTab === 'history' && canViewAudit && (
         <div className="overflow-hidden rounded-[14px] border border-line bg-surface">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-canvas/35 px-5 py-4">
             <div>
@@ -826,16 +911,17 @@ export default function AdminSecurityPage() {
         </div>
       )}
 
-      {/* TAB 3: ROLES & USERS (MODERN RBAC ACCESS DIRECTORY) */}
-      {activeTab === 'roles' && (
+      {/* TAB 3: FIXED THREE-ROLE RBAC & DASHBOARD USERS */}
+      {effectiveTab === 'roles' && canViewUsers && (
         <div className="space-y-6">
-          {/* Role Permission Matrix */}
+          {/* Fixed Three-Role Matrix */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            {ROLE_CARDS.map((card) => {
-              const count = roleCounts[card.role] || 0
+            {ROLE_LIST.map((roleKey) => {
+              const card = ROLE_METADATA[roleKey]
+              const count = roleCounts[roleKey] || 0
               return (
                 <div
-                  key={card.role}
+                  key={roleKey}
                   className="flex flex-col justify-between rounded-[14px] border border-line bg-surface p-5 transition-colors hover:border-line-strong"
                 >
                   <div>
@@ -843,7 +929,7 @@ export default function AdminSecurityPage() {
                       <h3 className="font-display text-[16px] font-bold text-foreground">
                         {card.label}
                       </h3>
-                      <span className={`rounded-full border px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wide ${card.badgeCls}`}>
+                      <span className={`rounded-full border px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wide ${ROLE_BADGE_STYLES[roleKey]}`}>
                         {card.badge}
                       </span>
                     </div>
@@ -851,280 +937,577 @@ export default function AdminSecurityPage() {
                       {card.summary}
                     </p>
                     <ul className="mt-3.5 space-y-2 border-t border-line pt-3.5">
-                      {card.permissions.map((perm) => (
-                        <li key={perm} className="flex items-start gap-2 text-[12.5px] text-foreground/90">
+                      {card.capabilities.map((cap) => (
+                        <li key={cap} className="flex items-start gap-2 text-[12.5px] text-foreground/90">
                           <CheckIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent-text" />
-                          <span>{perm}</span>
+                          <span>{cap}</span>
                         </li>
                       ))}
                     </ul>
                   </div>
                   <p className="mt-4 border-t border-line pt-3 text-[11.5px] font-semibold text-secondary">
-                    {count} {count === 1 ? 'assigned member' : 'assigned members'}
+                    {count} {count === 1 ? 'assigned account' : 'assigned accounts'}
                   </p>
                 </div>
               )
             })}
           </div>
 
-          {/* Admin Users Directory */}
+          {/* Dashboard Users Directory (Clean Structured Table + Search + Invite Button) */}
           <div className="overflow-hidden rounded-[14px] border border-line bg-surface">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-canvas/35 px-5 py-4">
+            <div className="flex flex-col justify-between gap-4 border-b border-line bg-canvas/35 px-5 py-4 sm:flex-row sm:items-center">
               <div>
-                <h3 className="font-display text-[16.5px] font-bold text-foreground">
-                  Admin Users Directory
-                </h3>
+                <div className="flex items-center gap-2.5">
+                  <h3 className="font-display text-[17px] font-bold text-foreground">
+                    Dashboard Users
+                  </h3>
+                  <span className="rounded-full border border-line bg-canvas px-2.5 py-0.5 text-[11.5px] font-semibold text-secondary tabular-nums">
+                    {(data.admins || []).length}
+                  </span>
+                </div>
                 <p className="mt-0.5 text-[12.5px] text-secondary">
-                  Control who can sign in to the dashboard and what level of access they hold.
+                  Public job titles (Founder, HR, Developer, Designer, Marketing Manager) remain separate in Team Members.
                 </p>
               </div>
-              <span className="rounded-md border border-line bg-canvas px-2.5 py-1 text-[12px] font-semibold text-secondary tabular-nums">
-                {(data.admins || []).length} total
-              </span>
+
+              {canManageUsers && (
+                <button
+                  type="button"
+                  onClick={() => setInviteOpen(true)}
+                  className="inline-flex h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-[9px] bg-brand px-4 text-[13px] font-semibold text-navy transition-colors hover:bg-[#47DEF2]"
+                >
+                  <span>+ Invite User</span>
+                </button>
+              )}
             </div>
 
-            <ul className="divide-y divide-line">
-              {(data.admins || []).map((u) => {
-                const isSelf = u.id === currentAdmin?.id
-                return (
-                  <li
-                    key={u.id}
-                    className="flex flex-col justify-between gap-4 px-5 py-4 sm:flex-row sm:items-center"
-                  >
-                    <div className="flex min-w-0 items-center gap-3.5">
-                      <span
-                        aria-hidden="true"
-                        className="grid h-10 w-10 shrink-0 place-content-center rounded-[10px] border border-brand/30 bg-brand/10 font-display text-[13px] font-extrabold text-accent-text"
-                      >
-                        {getInitials(u.name, u.email)}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="truncate font-display text-[14.5px] font-bold text-foreground">
-                            {u.name}
-                          </p>
-                          {isSelf && (
-                            <span className="rounded-full border border-brand/35 bg-brand/12 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent-text">
-                              You
-                            </span>
-                          )}
-                          <span
-                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${
-                              u.active
-                                ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300 [html[data-theme="light"]_&]:text-emerald-800'
-                                : 'border-rose-400/35 bg-rose-500/10 text-rose-300'
-                            }`}
-                          >
-                            <span className={`h-1.5 w-1.5 rounded-full ${u.active ? 'bg-emerald-400' : 'bg-rose-400'}`} />
-                            {u.active ? 'Active' : 'Disabled'}
-                          </span>
-                          <span
-                            className={`rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${
-                              u.twoFactorEnabled
-                                ? 'border-sky-400/35 bg-sky-500/10 text-sky-300 [html[data-theme="light"]_&]:text-sky-800'
-                                : 'border-line bg-canvas text-secondary'
-                            }`}
-                          >
-                            2FA: {u.twoFactorEnabled ? 'On' : 'Off'}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 truncate text-[12.5px] text-secondary">
-                          {u.email} · Last login {formatAdminDate(u.lastLoginAt)}
-                        </p>
+            {/* Search & Role Filter Strip */}
+            <div className="grid grid-cols-1 gap-2.5 border-b border-line bg-canvas/20 px-5 py-3 sm:grid-cols-12">
+              <div className="sm:col-span-8">
+                <input
+                  type="search"
+                  value={userSearch}
+                  onChange={(e) => setUserSearch(e.target.value)}
+                  placeholder="Search dashboard users by name or email..."
+                  aria-label="Search dashboard users"
+                  className="h-[38px] w-full rounded-[9px] border border-line-strong bg-canvas px-3.5 text-[13.5px] text-foreground outline-none placeholder:text-secondary/70 focus:border-brand"
+                />
+              </div>
+              <div className="sm:col-span-4">
+                <select
+                  aria-label="Filter users by role"
+                  value={userRoleFilter}
+                  onChange={(e) => setUserRoleFilter(e.target.value)}
+                  className="h-[38px] w-full rounded-[9px] border border-line-strong bg-canvas px-3 text-[13px] font-medium text-foreground outline-none focus:border-brand"
+                >
+                  <option value="all">All Roles ({(data.admins || []).length})</option>
+                  <option value={ROLES.SUPER_ADMIN}>Super Admin ({roleCounts[ROLES.SUPER_ADMIN]})</option>
+                  <option value={ROLES.CO_FOUNDER}>Co-Founder ({roleCounts[ROLES.CO_FOUNDER]})</option>
+                  <option value={ROLES.TEAM_MEMBER}>Team Member ({roleCounts[ROLES.TEAM_MEMBER]})</option>
+                </select>
+              </div>
+            </div>
+
+            {filteredAdmins.length === 0 ? (
+              <div className="px-5 py-10 text-center text-[13.5px] text-secondary">
+                No dashboard users match your search or role filter.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[760px] text-left text-[13.5px]">
+                  <thead className="border-b border-line bg-canvas/55 text-[11px] font-semibold uppercase tracking-[0.1em] text-secondary">
+                    <tr>
+                      <th className="px-5 py-3">User</th>
+                      <th className="px-4 py-3">Dashboard Role</th>
+                      <th className="px-4 py-3">Account Status</th>
+                      <th className="px-4 py-3">2FA &amp; Activity</th>
+                      <th className="px-5 py-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {filteredAdmins.map((u) => {
+                      const isSelf = u.id === currentAdmin?.id
+                      const isProtectedOwner = Boolean(
+                        u.isProtectedSuperAdmin || u.role === ROLES.SUPER_ADMIN,
+                      )
+                      const stStyle = accountStatusStyle(u.accountStatus)
+
+                      return (
+                        <tr
+                          key={u.id}
+                          className="transition-colors hover:bg-canvas/40"
+                        >
+                          {/* Column 1: User Identity */}
+                          <td className="px-5 py-4">
+                            <div className="flex items-center gap-3">
+                              {u.profileImage ? (
+                                <img
+                                  src={u.profileImage}
+                                  alt={u.fullName}
+                                  className="h-9 w-9 shrink-0 rounded-[9px] border border-line object-cover"
+                                />
+                              ) : (
+                                <span
+                                  aria-hidden="true"
+                                  className="grid h-9 w-9 shrink-0 place-content-center rounded-[9px] border border-brand/30 bg-brand/10 font-display text-[12px] font-extrabold text-accent-text"
+                                >
+                                  {getInitials(u.fullName, u.email)}
+                                </span>
+                              )}
+
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2">
+                                  <p className="truncate font-display text-[14px] font-bold text-foreground">
+                                    {u.fullName}
+                                  </p>
+                                  {isSelf && (
+                                    <span className="rounded bg-brand/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent-text">
+                                      You
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="truncate text-[12.5px] text-secondary">{u.email}</p>
+                                {u.invitedBy && (
+                                  <p className="mt-0.5 truncate text-[11px] text-secondary/75">
+                                    Invited by {u.invitedBy}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+
+                          {/* Column 2: Dashboard Role */}
+                          <td className="px-4 py-4">
+                            {isProtectedOwner ? (
+                              <span className="inline-flex items-center gap-1.5 rounded-full border border-brand/40 bg-brand/10 px-2.5 py-1 text-[11.5px] font-semibold text-accent-text">
+                                <LockIcon className="h-3 w-3" />
+                                <span>Super Admin</span>
+                              </span>
+                            ) : canManageUsers ? (
+                              <select
+                                aria-label={`Dashboard role for ${u.email}`}
+                                value={u.role}
+                                onChange={(e) => handleUpdateUser(u.id, { role: e.target.value })}
+                                className="h-[34px] rounded-[8px] border border-line-strong bg-canvas px-2.5 text-[12.5px] font-semibold text-foreground outline-none transition-colors hover:border-brand focus:border-brand"
+                              >
+                                <option value={ROLES.CO_FOUNDER}>Co-Founder</option>
+                                <option value={ROLES.TEAM_MEMBER}>Team Member</option>
+                              </select>
+                            ) : (
+                              <span className={`inline-flex rounded-full border px-2.5 py-1 text-[11.5px] font-semibold ${ROLE_BADGE_STYLES[u.role] || ''}`}>
+                                {getRoleLabel(u.role)}
+                              </span>
+                            )}
+                          </td>
+
+                          {/* Column 3: Account Status (No duplicate pill + dropdown) */}
+                          <td className="px-4 py-4">
+                            {isProtectedOwner || !canManageUsers ? (
+                              <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11.5px] font-semibold ${stStyle.pill}`}>
+                                <span className={`h-1.5 w-1.5 rounded-full ${stStyle.dot}`} />
+                                <span>{u.accountStatus}</span>
+                              </span>
+                            ) : (
+                              <div className="inline-flex items-center gap-2">
+                                <span className={`h-2 w-2 shrink-0 rounded-full ${stStyle.dot}`} aria-hidden="true" />
+                                <select
+                                  aria-label={`Account status for ${u.email}`}
+                                  value={u.accountStatus}
+                                  onChange={(e) =>
+                                    handleUpdateUser(u.id, { accountStatus: e.target.value })
+                                  }
+                                  className="h-[34px] rounded-[8px] border border-line-strong bg-canvas px-2.5 text-[12.5px] font-semibold text-foreground outline-none transition-colors hover:border-brand focus:border-brand"
+                                >
+                                  {ACCOUNT_STATUS_LIST.map((st) => (
+                                    <option key={st} value={st}>
+                                      {st}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            )}
+                          </td>
+
+                          {/* Column 4: 2FA & Activity */}
+                          <td className="px-4 py-4">
+                            <div className="space-y-1 text-[12px]">
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
+                                  u.twoFactorEnabled
+                                    ? 'border-emerald-400/35 bg-emerald-500/10 text-emerald-300 [html[data-theme="light"]_&]:text-emerald-800'
+                                    : 'border-line bg-canvas text-secondary'
+                                }`}
+                              >
+                                2FA: {u.twoFactorEnabled ? 'Enabled' : 'Off'}
+                              </span>
+                              <p className="text-[11.5px] text-secondary tabular-nums">
+                                {u.lastLoginAt ? formatAdminDate(u.lastLoginAt) : 'Never signed in'}
+                              </p>
+                            </div>
+                          </td>
+
+                          {/* Column 5: Actions */}
+                          <td className="px-5 py-4 text-right">
+                            {isProtectedOwner ? (
+                              <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-secondary">
+                                <LockIcon className="h-3.5 w-3.5 text-accent-text" />
+                                <span>Owner Protected</span>
+                              </span>
+                            ) : canManageUsers ? (
+                              <div className="inline-flex items-center justify-end gap-2">
+                                <button
+                                  type="button"
+                                  disabled={revokingId === u.id}
+                                  onClick={() => handleRevokeUserSessions(u)}
+                                  title="Sign this user out of all active devices"
+                                  className="h-[34px] rounded-[8px] border border-line-strong bg-canvas px-3 text-[12px] font-semibold text-foreground transition-colors hover:border-amber-400/60 hover:text-amber-300 disabled:opacity-50"
+                                >
+                                  {revokingId === u.id ? 'Revoking...' : 'Revoke'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteTarget(u)}
+                                  title="Delete dashboard account"
+                                  className="h-[34px] rounded-[8px] border border-rose-400/35 px-3 text-[12px] font-semibold text-rose-400 transition-colors hover:bg-rose-500/10 [html[data-theme='light']_&]:text-rose-700"
+                                >
+                                  Delete
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-[12px] text-secondary">View only</span>
+                            )}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* Clean Invite Dashboard User Modal (SUPER_ADMIN ONLY) */}
+          {canManageUsers &&
+            inviteOpen &&
+            typeof document !== 'undefined' &&
+            createPortal(
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="invite-user-modal-title"
+                className="fixed inset-0 z-[120] flex items-center justify-center bg-[#080F1C]/82 p-4 backdrop-blur-md"
+                onClick={() => setInviteOpen(false)}
+              >
+                <form
+                  onSubmit={handleCreateUser}
+                  onClick={(e) => e.stopPropagation()}
+                  className="flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-[16px] border border-line bg-surface shadow-[0_32px_90px_rgba(0,0,0,0.6)]"
+                >
+                  <div className="flex shrink-0 items-center justify-between gap-4 border-b border-line px-5 py-4">
+                    <div>
+                      <h3 id="invite-user-modal-title" className="font-display text-[17.5px] font-bold text-foreground">
+                        Invite Dashboard User
+                      </h3>
+                      <p className="mt-0.5 text-[12.5px] text-secondary">
+                        Assign a fixed dashboard authorization role. Super Admin remains reserved for the owner.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setInviteOpen(false)}
+                      aria-label="Close invite modal"
+                      className="grid h-9 w-9 shrink-0 place-content-center rounded-[8px] border border-line text-secondary hover:text-foreground"
+                    >
+                      ✕
+                    </button>
+                  </div>
+
+                  <div data-lenis-prevent className="admin-scroll min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-5">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div>
+                        <label htmlFor="new-admin-name" className="mb-1.5 block text-[12.5px] font-medium text-foreground">
+                          Full Name *
+                        </label>
+                        <input
+                          id="new-admin-name"
+                          type="text"
+                          required
+                          autoFocus
+                          placeholder="e.g. Ali Raza"
+                          value={newUser.fullName}
+                          onChange={(e) => setNewUser((u) => ({ ...u, fullName: e.target.value }))}
+                          className={adminInputCls}
+                        />
+                      </div>
+
+                      <div>
+                        <label htmlFor="new-admin-email" className="mb-1.5 block text-[12.5px] font-medium text-foreground">
+                          Email Address *
+                        </label>
+                        <input
+                          id="new-admin-email"
+                          type="email"
+                          required
+                          placeholder="member@syedahmad.site"
+                          value={newUser.email}
+                          onChange={(e) => setNewUser((u) => ({ ...u, email: e.target.value }))}
+                          className={adminInputCls}
+                        />
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 flex-wrap items-center gap-2">
-                      <select
-                        aria-label={`Role for ${u.email}`}
-                        disabled={!isSuperAdmin || isSelf}
-                        value={u.role}
-                        onChange={(e) => handleUpdateUser(u.id, { role: e.target.value })}
-                        className="h-[36px] rounded-[8px] border border-line-strong bg-canvas px-3 text-[12.5px] font-semibold text-foreground outline-none focus:border-brand disabled:opacity-60"
-                      >
-                        <option value="super_admin">Super Admin</option>
-                        <option value="editor">Editor</option>
-                        <option value="viewer">Viewer</option>
-                      </select>
-
-                      {isSuperAdmin && !isSelf && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => handleUpdateUser(u.id, { active: !u.active })}
-                            className="h-[36px] rounded-[8px] border border-line-strong bg-canvas px-3 text-[12px] font-semibold text-foreground hover:border-brand"
-                          >
-                            {u.active ? 'Disable' : 'Activate'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeleteTarget(u)}
-                            className="h-[36px] rounded-[8px] border border-rose-400/40 px-3 text-[12px] font-semibold text-rose-400 hover:bg-rose-500/10"
-                          >
-                            Remove
-                          </button>
-                        </>
-                      )}
+                    <div>
+                      <div className="mb-1.5 flex items-center justify-between">
+                        <label htmlFor="new-admin-pwd" className="text-[12.5px] font-medium text-foreground">
+                          Initial Password *
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setShowNewUserPwd((v) => !v)}
+                          className="text-[11.5px] font-semibold text-accent-text hover:underline"
+                        >
+                          {showNewUserPwd ? 'Hide' : 'Show'}
+                        </button>
+                      </div>
+                      <input
+                        id="new-admin-pwd"
+                        type={showNewUserPwd ? 'text' : 'password'}
+                        required
+                        minLength={8}
+                        placeholder="At least 8 characters"
+                        value={newUser.password}
+                        onChange={(e) => setNewUser((u) => ({ ...u, password: e.target.value }))}
+                        className={adminInputCls}
+                      />
                     </div>
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
 
-          {/* Add New Admin User Card */}
-          {isSuperAdmin && (
+                    {/* Visual Role Picker Cards */}
+                    <div>
+                      <span className="mb-2 block text-[12.5px] font-medium text-foreground">
+                        Dashboard Authorization Role
+                      </span>
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        {[ROLES.CO_FOUNDER, ROLES.TEAM_MEMBER].map((rk) => {
+                          const meta = ROLE_METADATA[rk]
+                          const selected = newUser.role === rk
+                          return (
+                            <button
+                              key={rk}
+                              type="button"
+                              onClick={() => setNewUser((u) => ({ ...u, role: rk }))}
+                              className={`rounded-[11px] border p-3.5 text-left transition-all ${
+                                selected
+                                  ? 'border-brand bg-brand/10'
+                                  : 'border-line bg-canvas/60 hover:border-line-strong'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-display text-[14px] font-bold text-foreground">
+                                  {meta.label}
+                                </span>
+                                <span
+                                  className={`h-4 w-4 rounded-full border-2 ${
+                                    selected ? 'border-brand bg-brand' : 'border-line-strong'
+                                  }`}
+                                />
+                              </div>
+                              <p className="mt-1 text-[11.5px] leading-relaxed text-secondary">
+                                {rk === ROLES.CO_FOUNDER
+                                  ? 'Manage & publish content, services, CRM, team & view audit logs.'
+                                  : 'Draft projects & blogs, upload media, and view dashboard data.'}
+                              </p>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label htmlFor="new-admin-status" className="mb-1.5 block text-[12.5px] font-medium text-foreground">
+                        Initial Account Status
+                      </label>
+                      <select
+                        id="new-admin-status"
+                        value={newUser.accountStatus}
+                        onChange={(e) => setNewUser((u) => ({ ...u, accountStatus: e.target.value }))}
+                        className={adminInputCls}
+                      >
+                        <option value={ACCOUNT_STATUSES.ACTIVE}>Active — Can sign in immediately</option>
+                        <option value={ACCOUNT_STATUSES.PENDING}>Pending — Requires Super Admin activation</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 items-center justify-end gap-2.5 border-t border-line bg-canvas/40 px-5 py-3.5">
+                    <button
+                      type="button"
+                      onClick={() => setInviteOpen(false)}
+                      className="min-h-[40px] rounded-[9px] border border-line-strong px-4 text-[13px] font-medium text-secondary hover:text-foreground"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={userBusy}
+                      className="min-h-[40px] rounded-[9px] bg-brand px-5 text-[13px] font-semibold text-navy hover:bg-[#47DEF2] disabled:opacity-55"
+                    >
+                      {userBusy ? 'Inviting...' : 'Send Invite & Create Account'}
+                    </button>
+                  </div>
+                </form>
+              </div>,
+              document.body,
+            )}
+        </div>
+      )}
+
+      {/* TAB 4: GLOBAL SECURITY, INVITATION SETTINGS & DATABASE BACKUPS (SUPER_ADMIN ONLY) */}
+      {effectiveTab === 'governance' && (canManageGlobal || canExportBackup) && (
+        <div className="space-y-6">
+          {canManageGlobal && secSettings && (
             <form
-              onSubmit={handleCreateUser}
-              className="space-y-4 rounded-[14px] border border-line bg-surface p-5 sm:p-6"
+              onSubmit={handleSaveGlobalSettings}
+              className="space-y-5 rounded-[14px] border border-line bg-surface p-5 sm:p-6"
             >
               <div>
-                <h3 className="font-display text-[16.5px] font-bold text-foreground">
-                  Add Team Admin Account
+                <h3 className="font-display text-[17px] font-bold text-foreground">
+                  Global Security &amp; Invitation Settings
                 </h3>
-                <p className="mt-0.5 text-[12.5px] text-secondary">
-                  Create a dedicated login with scoped Editor or Viewer permissions instead of sharing your main password.
+                <p className="mt-0.5 text-[13px] text-secondary">
+                  Restricted strictly to Super Admin. Controls invitation policies and session defaults across the agency dashboard.
                 </p>
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="new-admin-name" className="mb-1.5 block text-[12.5px] font-medium text-foreground">
-                    Full Name
-                  </label>
-                  <input
-                    id="new-admin-name"
-                    type="text"
-                    required
-                    placeholder="e.g. Ali Raza"
-                    value={newUser.name}
-                    onChange={(e) => setNewUser((u) => ({ ...u, name: e.target.value }))}
-                    className={adminInputCls}
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="new-admin-email" className="mb-1.5 block text-[12.5px] font-medium text-foreground">
-                    Email Address
-                  </label>
-                  <input
-                    id="new-admin-email"
-                    type="email"
-                    required
-                    placeholder="team@syedahmad.site"
-                    value={newUser.email}
-                    onChange={(e) => setNewUser((u) => ({ ...u, email: e.target.value }))}
-                    className={adminInputCls}
-                  />
-                </div>
-
-                <div>
-                  <div className="mb-1.5 flex items-center justify-between">
-                    <label htmlFor="new-admin-pwd" className="text-[12.5px] font-medium text-foreground">
-                      Temporary Password
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setShowNewUserPwd((v) => !v)}
-                      className="text-[11.5px] font-semibold text-accent-text hover:underline"
-                    >
-                      {showNewUserPwd ? 'Hide' : 'Show'}
-                    </button>
+                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-[11px] border border-line bg-canvas/60 p-4">
+                  <div>
+                    <p className="text-[13.5px] font-semibold text-foreground">Allow User Invitations</p>
+                    <p className="text-[12px] text-secondary">Enable creating new Co-Founder or Team Member accounts</p>
                   </div>
                   <input
-                    id="new-admin-pwd"
-                    type={showNewUserPwd ? 'text' : 'password'}
-                    required
-                    minLength={8}
-                    placeholder="At least 8 characters"
-                    value={newUser.password}
-                    onChange={(e) => setNewUser((u) => ({ ...u, password: e.target.value }))}
-                    className={adminInputCls}
+                    type="checkbox"
+                    checked={Boolean(secSettings.allowInvitations)}
+                    onChange={(e) =>
+                      setSecSettings((s) => ({ ...s, allowInvitations: e.target.checked }))
+                    }
+                    className="h-4 w-4 accent-[#22D3EE]"
                   />
+                </label>
+
+                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-[11px] border border-line bg-canvas/60 p-4">
+                  <div>
+                    <p className="text-[13.5px] font-semibold text-foreground">Recommend 2FA for Co-Founders</p>
+                    <p className="text-[12px] text-secondary">Flag Co-Founder accounts without authenticator 2FA</p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(secSettings.require2FAForCoFounders)}
+                    onChange={(e) =>
+                      setSecSettings((s) => ({ ...s, require2FAForCoFounders: e.target.checked }))
+                    }
+                    className="h-4 w-4 accent-[#22D3EE]"
+                  />
+                </label>
+
+                <div>
+                  <label htmlFor="glob-def-role" className="mb-1.5 block text-[12.5px] font-medium text-foreground">
+                    Default Invited Role
+                  </label>
+                  <select
+                    id="glob-def-role"
+                    value={secSettings.defaultInviteRole || ROLES.TEAM_MEMBER}
+                    onChange={(e) =>
+                      setSecSettings((s) => ({ ...s, defaultInviteRole: e.target.value }))
+                    }
+                    className={adminInputCls}
+                  >
+                    <option value={ROLES.TEAM_MEMBER}>Team Member</option>
+                    <option value={ROLES.CO_FOUNDER}>Co-Founder</option>
+                  </select>
                 </div>
 
                 <div>
-                  <label htmlFor="new-admin-role" className="mb-1.5 block text-[12.5px] font-medium text-foreground">
-                    Permission Role
+                  <label htmlFor="glob-def-status" className="mb-1.5 block text-[12.5px] font-medium text-foreground">
+                    Default Invited Account Status
                   </label>
                   <select
-                    id="new-admin-role"
-                    value={newUser.role}
-                    onChange={(e) => setNewUser((u) => ({ ...u, role: e.target.value }))}
+                    id="glob-def-status"
+                    value={secSettings.defaultInviteStatus || ACCOUNT_STATUSES.ACTIVE}
+                    onChange={(e) =>
+                      setSecSettings((s) => ({ ...s, defaultInviteStatus: e.target.value }))
+                    }
                     className={adminInputCls}
                   >
-                    <option value="editor">Editor (Content &amp; CRM)</option>
-                    <option value="viewer">Viewer (Read-Only)</option>
-                    <option value="super_admin">Super Admin (Full Control)</option>
+                    <option value={ACCOUNT_STATUSES.ACTIVE}>Active</option>
+                    <option value={ACCOUNT_STATUSES.PENDING}>Pending</option>
                   </select>
                 </div>
               </div>
 
-              <div className="flex justify-end pt-1">
+              <div className="flex justify-end border-t border-line pt-4">
                 <button
                   type="submit"
-                  disabled={userBusy}
+                  disabled={secSettingsBusy}
                   className="min-h-[40px] rounded-[9px] bg-brand px-5 text-[13.5px] font-semibold text-navy hover:bg-[#47DEF2] disabled:opacity-55"
                 >
-                  {userBusy ? 'Creating Account...' : '+ Add Admin User'}
+                  {secSettingsBusy ? 'Saving...' : 'Save Security Policies'}
                 </button>
               </div>
             </form>
           )}
-        </div>
-      )}
 
-      {/* TAB 4: DATABASE BACKUPS */}
-      {activeTab === 'backups' && (
-        <div className="space-y-5 rounded-[14px] border border-line bg-surface p-5 sm:p-6">
-          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-            <div className="flex items-start gap-3">
-              <span className="grid h-10 w-10 shrink-0 place-content-center rounded-[10px] border border-line bg-canvas text-accent-text">
-                <DatabaseIcon className="h-5 w-5" />
-              </span>
-              <div>
-                <h3 className="font-display text-[17px] font-bold text-foreground">
-                  Full Database Snapshot ({totalBackupRecords} Records)
-                </h3>
-                <p className="mt-0.5 text-[13px] text-secondary">
-                  Export a clean JSON archive of your site settings, projects, services, team, blogs, client inquiries, and media library. Password hashes &amp; 2FA secrets are automatically excluded.
-                </p>
+          {canExportBackup && data.backupSummary && (
+            <div className="space-y-5 rounded-[14px] border border-line bg-surface p-5 sm:p-6">
+              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                <div className="flex items-start gap-3">
+                  <span className="grid h-10 w-10 shrink-0 place-content-center rounded-[10px] border border-line bg-canvas text-accent-text">
+                    <DatabaseIcon className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <h3 className="font-display text-[17px] font-bold text-foreground">
+                      Full Database Snapshot ({totalBackupRecords} Records)
+                    </h3>
+                    <p className="mt-0.5 text-[13px] text-secondary">
+                      Export a complete JSON archive of site settings, projects, services, team, blogs, client inquiries, and media metadata. Password hashes and 2FA secrets are excluded.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={backupBusy || !isSuperAdmin}
+                  onClick={handleDownloadBackup}
+                  className="shrink-0 min-h-[42px] rounded-[10px] bg-brand px-5 text-[13.5px] font-semibold text-navy hover:bg-[#47DEF2] disabled:opacity-55"
+                >
+                  {backupBusy ? 'Preparing Backup...' : 'Download JSON Backup ↓'}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {Object.entries(data.backupSummary).map(([key, count]) => (
+                  <div key={key} className="rounded-[11px] border border-line bg-canvas/60 p-4">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-secondary">
+                      {key.replace(/([A-Z])/g, ' $1')}
+                    </p>
+                    <p className="mt-1.5 font-display text-2xl font-extrabold text-foreground tabular-nums">
+                      {count}
+                    </p>
+                  </div>
+                ))}
               </div>
             </div>
-            <button
-              type="button"
-              disabled={backupBusy || !isSuperAdmin}
-              onClick={handleDownloadBackup}
-              className="shrink-0 min-h-[42px] rounded-[10px] bg-brand px-5 text-[13.5px] font-semibold text-navy hover:bg-[#47DEF2] disabled:opacity-55"
-            >
-              {backupBusy ? 'Preparing Backup...' : 'Download JSON Backup ↓'}
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {Object.entries(data.backupSummary || {}).map(([key, count]) => (
-              <div key={key} className="rounded-[11px] border border-line bg-canvas/60 p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-secondary">
-                  {key.replace(/([A-Z])/g, ' $1')}
-                </p>
-                <p className="mt-1.5 font-display text-2xl font-extrabold text-foreground tabular-nums">
-                  {count}
-                </p>
-              </div>
-            ))}
-          </div>
+          )}
         </div>
       )}
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
-        title="Remove Admin User?"
+        title="Delete Dashboard Account?"
         description={
           deleteTarget
-            ? `Permanently revoke dashboard access for "${deleteTarget.name}" (${deleteTarget.email})?`
+            ? `Permanently delete dashboard access for "${deleteTarget.fullName}" (${deleteTarget.email})? This cannot be undone.`
             : ''
         }
-        confirmLabel="Remove Access"
+        confirmLabel="Delete Account"
         tone="danger"
         busy={deletingUser}
         onConfirm={handleConfirmDeleteUser}

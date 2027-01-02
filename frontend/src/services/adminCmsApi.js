@@ -149,14 +149,32 @@ export const adminSecurityApi = {
       method: 'PATCH',
       token,
       body: payload,
-      fallbackError: 'Could not update admin user.',
+      fallbackError: 'Could not update dashboard user.',
     })
+  },
+  revokeUserSessions(token, id) {
+    return requestJson(
+      `${API}/api/admin/security/users/${encodeURIComponent(id)}/revoke-sessions`,
+      {
+        method: 'POST',
+        token,
+        fallbackError: 'Could not revoke user sessions.',
+      },
+    )
   },
   deleteUser(token, id) {
     return requestJson(`${API}/api/admin/security/users/${encodeURIComponent(id)}`, {
       method: 'DELETE',
       token,
-      fallbackError: 'Could not remove admin user.',
+      fallbackError: 'Could not remove dashboard user.',
+    })
+  },
+  updateSecuritySettings(token, payload) {
+    return requestJson(`${API}/api/admin/security/settings`, {
+      method: 'PUT',
+      token,
+      body: payload,
+      fallbackError: 'Could not save global security settings.',
     })
   },
   async downloadBackup(token) {

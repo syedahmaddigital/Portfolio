@@ -1,6 +1,12 @@
 import crypto from 'node:crypto'
 import { isDbConnected } from '../config/db.js'
-import { normalizeRole } from '../middleware/authMiddleware.js'
+import { env } from '../config/env.js'
+import {
+  ACCOUNT_STATUSES,
+  ROLES,
+  getPermissionsForRole,
+} from '../config/rbac.js'
+import { resolveVerifiedRole } from '../middleware/authMiddleware.js'
 import Admin from '../models/Admin.js'
 import LoginHistory from '../models/LoginHistory.js'
 import { recordActivity } from '../utils/activity.js'
@@ -31,26 +37,63 @@ async function logLoginEvent({ adminId = null, email, status, req }) {
   }
 }
 
-function issueSessionPayload(admin) {
-  const role = normalizeRole(admin.role)
-  const tv = typeof admin.tokenVersion === 'number' ? admin.tokenVersion : 0
-  const token = signAuthToken({
-    sub: String(admin._id),
+export function serializeSessionAdmin(admin) {
+  const role = resolveVerifiedRole(admin)
+  const fullName = admin.fullName || admin.name || 'Dashboard User'
+  const accountStatus =
+    admin.accountStatus ||
+    (admin.active === false ? ACCOUNT_STATUSES.DISABLED : ACCOUNT_STATUSES.ACTIVE)
+  const sessionVersion =
+    typeof admin.sessionVersion === 'number'
+      ? admin.sessionVersion
+      : typeof admin.tokenVersion === 'number'
+        ? admin.tokenVersion
+        : 0
+
+  return {
+    id: String(admin._id),
+    fullName,
+    name: fullName,
     email: admin.email,
-    name: admin.name,
     role,
-    tv,
+    permissions: getPermissionsForRole(role),
+    accountStatus,
+    profileImage: admin.profileImage || '',
+    emailVerified: Boolean(admin.emailVerified),
+    twoFactorEnabled: Boolean(admin.twoFactorEnabled),
+    sessionVersion,
+    isVerifiedOwner: Boolean(admin.isVerifiedOwner) || String(admin._id) === env.verifiedOwnerAdminId,
+    lastLoginAt: admin.lastLoginAt || null,
+    passwordChangedAt: admin.passwordChangedAt || null,
+    createdAt: admin.createdAt || null,
+    updatedAt: admin.updatedAt || null,
+  }
+}
+
+function issueSessionPayload(admin) {
+  const serialized = serializeSessionAdmin(admin)
+  const token = signAuthToken({
+    sub: serialized.id,
+    email: serialized.email,
+    sv: serialized.sessionVersion,
+    tv: serialized.sessionVersion,
   })
   return {
     token,
-    admin: {
-      id: String(admin._id),
-      name: admin.name,
-      email: admin.email,
-      role,
-      twoFactorEnabled: Boolean(admin.twoFactorEnabled),
-      lastLoginAt: admin.lastLoginAt,
-    },
+    admin: serialized,
+  }
+}
+
+function getBlockedStatusMessage(status) {
+  switch (status) {
+    case ACCOUNT_STATUSES.PENDING:
+      return 'Your account is pending approval by a Super Admin.'
+    case ACCOUNT_STATUSES.SUSPENDED:
+      return 'Your account is currently suspended. Contact the Super Admin.'
+    case ACCOUNT_STATUSES.DISABLED:
+      return 'Your account has been disabled.'
+    default:
+      return 'Your account is not active.'
   }
 }
 
@@ -73,13 +116,42 @@ export async function loginAdmin(req, res, next) {
       })
     }
 
-    const admin = await Admin.findOne({ email }).select('+passwordHash +passwordSalt +twoFactorSecret')
-    if (!admin || admin.active === false || !verifyPassword(password, admin.passwordSalt, admin.passwordHash)) {
+    const admin = await Admin.findOne({ email }).select(
+      '+passwordHash +passwordSalt +twoFactorSecret',
+    )
+    if (!admin || !verifyPassword(password, admin.passwordSalt, admin.passwordHash)) {
       await logLoginEvent({ adminId: admin?._id || null, email, status: 'failed', req })
       return res.status(401).json({
         ok: false,
         error: 'Invalid email or password.',
       })
+    }
+
+    const accountStatus =
+      admin.accountStatus ||
+      (admin.active === false ? ACCOUNT_STATUSES.DISABLED : ACCOUNT_STATUSES.ACTIVE)
+
+    if (accountStatus !== ACCOUNT_STATUSES.ACTIVE) {
+      await logLoginEvent({ adminId: admin._id, email, status: 'failed', req })
+      return res.status(403).json({
+        ok: false,
+        error: getBlockedStatusMessage(accountStatus),
+      })
+    }
+
+    const verifiedRole = resolveVerifiedRole(admin)
+    if (!verifiedRole) {
+      await logLoginEvent({ adminId: admin._id, email, status: 'failed', req })
+      return res.status(403).json({
+        ok: false,
+        error: 'Account does not have a valid dashboard role assigned.',
+      })
+    }
+
+    // Upgrade verified owner's legacy role string cleanly on first login after rollout
+    if (admin.role !== verifiedRole && verifiedRole === ROLES.SUPER_ADMIN) {
+      admin.role = ROLES.SUPER_ADMIN
+      admin.isVerifiedOwner = true
     }
 
     // Two-Factor Authentication step
@@ -90,7 +162,7 @@ export async function loginAdmin(req, res, next) {
           email: admin.email,
           type: '2fa_pending',
         },
-        300, // 5 minutes
+        300,
       )
       return res.json({
         ok: true,
@@ -105,10 +177,10 @@ export async function loginAdmin(req, res, next) {
     await Promise.all([
       logLoginEvent({ adminId: admin._id, email: admin.email, status: 'success', req }),
       recordActivity({
-        action: 'Admin signed in',
-        detail: admin.email,
+        action: 'Dashboard user signed in',
+        detail: `${admin.email} (${verifiedRole})`,
         category: 'auth',
-        actor: admin.name,
+        actor: admin.fullName || admin.name,
       }),
     ])
 
@@ -133,8 +205,20 @@ export async function verifyAdmin2FA(req, res, next) {
     }
 
     const admin = await Admin.findById(payload.sub).select('+twoFactorSecret +twoFactorBackupCodes')
-    if (!admin || admin.active === false) {
-      return res.status(401).json({ ok: false, error: 'Admin account not found.' })
+    if (!admin) {
+      return res.status(401).json({ ok: false, error: 'Account not found.' })
+    }
+
+    const accountStatus =
+      admin.accountStatus ||
+      (admin.active === false ? ACCOUNT_STATUSES.DISABLED : ACCOUNT_STATUSES.ACTIVE)
+    const verified2faRole = resolveVerifiedRole(admin)
+    if (accountStatus !== ACCOUNT_STATUSES.ACTIVE || !verified2faRole) {
+      return res.status(403).json({ ok: false, error: getBlockedStatusMessage(accountStatus) })
+    }
+    if (admin.role !== verified2faRole && verified2faRole === ROLES.SUPER_ADMIN) {
+      admin.role = ROLES.SUPER_ADMIN
+      admin.isVerifiedOwner = true
     }
 
     let verified = verifyTotpCode(admin.twoFactorSecret, code, 1)
@@ -161,10 +245,10 @@ export async function verifyAdmin2FA(req, res, next) {
     await Promise.all([
       logLoginEvent({ adminId: admin._id, email: admin.email, status: 'success', req }),
       recordActivity({
-        action: 'Admin signed in (2FA verified)',
-        detail: admin.email,
+        action: 'Dashboard user signed in (2FA verified)',
+        detail: `${admin.email} (${admin.role})`,
         category: 'auth',
-        actor: admin.name,
+        actor: admin.fullName || admin.name,
       }),
     ])
 
@@ -185,21 +269,21 @@ export async function requestPasswordReset(req, res, next) {
     }
 
     const admin = await Admin.findOne({ email }).select('+resetCodeHash +resetCodeExpiresAt')
-    if (admin && admin.active !== false) {
+    const accountStatus = admin?.accountStatus || ACCOUNT_STATUSES.ACTIVE
+    if (admin && accountStatus === ACCOUNT_STATUSES.ACTIVE) {
       const resetCode = String(crypto.randomInt(100000, 999999))
       admin.resetCodeHash = hashCode(resetCode)
       admin.resetCodeExpiresAt = new Date(Date.now() + 15 * 60 * 1000)
       await admin.save()
 
       await logLoginEvent({ adminId: admin._id, email: admin.email, status: 'reset_requested', req })
-      // Log recovery code only on server console for secure owner access when SMTP is not configured
       console.info(`[Admin Password Reset] Email: ${admin.email} | 15-min Code: ${resetCode}`)
     }
 
     return res.json({
       ok: true,
       message:
-        'If this admin email exists, a 6-digit recovery code has been generated (valid for 15 minutes). Check your server logs or configured inbox to complete the reset.',
+        'If this active dashboard email exists, a 6-digit recovery code has been generated (valid for 15 minutes).',
     })
   } catch (err) {
     return next(err)
@@ -225,8 +309,10 @@ export async function completePasswordReset(req, res, next) {
     const admin = await Admin.findOne({ email }).select(
       '+passwordHash +passwordSalt +resetCodeHash +resetCodeExpiresAt',
     )
+    const accountStatus = admin?.accountStatus || ACCOUNT_STATUSES.ACTIVE
     if (
       !admin ||
+      accountStatus !== ACCOUNT_STATUSES.ACTIVE ||
       !admin.resetCodeHash ||
       !admin.resetCodeExpiresAt ||
       admin.resetCodeExpiresAt.getTime() < Date.now() ||
@@ -239,20 +325,23 @@ export async function completePasswordReset(req, res, next) {
     }
 
     const { salt, passwordHash } = hashPassword(newPassword)
+    const nextVersion = (admin.sessionVersion ?? admin.tokenVersion ?? 0) + 1
     admin.passwordSalt = salt
     admin.passwordHash = passwordHash
+    admin.passwordChangedAt = new Date()
     admin.resetCodeHash = ''
     admin.resetCodeExpiresAt = null
-    admin.tokenVersion = (admin.tokenVersion || 0) + 1
+    admin.sessionVersion = nextVersion
+    admin.tokenVersion = nextVersion
     await admin.save()
 
     await Promise.all([
       logLoginEvent({ adminId: admin._id, email: admin.email, status: 'password_reset', req }),
       recordActivity({
-        action: 'Admin password reset via recovery code',
+        action: 'Password reset via recovery code',
         detail: admin.email,
         category: 'auth',
-        actor: admin.name,
+        actor: admin.fullName || admin.name,
       }),
     ])
 
@@ -268,23 +357,16 @@ export async function completePasswordReset(req, res, next) {
 export async function getAdminProfile(req, res, next) {
   try {
     if (!isDbConnected()) {
-      return res.json({ ok: true, admin: req.admin, db: 'offline' })
+      return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
     }
     const admin = await Admin.findById(req.admin.id).lean()
     if (!admin) {
-      return res.status(401).json({ ok: false, error: 'Admin account not found.' })
+      return res.status(401).json({ ok: false, error: 'Account not found.' })
     }
     return res.json({
       ok: true,
       db: 'connected',
-      admin: {
-        id: String(admin._id),
-        name: admin.name,
-        email: admin.email,
-        role: normalizeRole(admin.role),
-        twoFactorEnabled: Boolean(admin.twoFactorEnabled),
-        lastLoginAt: admin.lastLoginAt,
-      },
+      admin: serializeSessionAdmin(admin),
     })
   } catch (err) {
     return next(err)
@@ -307,22 +389,26 @@ export async function updateAdminPassword(req, res, next) {
       return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
     }
 
+    // Users can ONLY change their own password via req.admin.id (never another user's password)
     const admin = await Admin.findById(req.admin.id).select('+passwordHash +passwordSalt')
     if (!admin || !verifyPassword(currentPassword, admin.passwordSalt, admin.passwordHash)) {
       return res.status(401).json({ ok: false, error: 'Current password is incorrect.' })
     }
 
     const { salt, passwordHash } = hashPassword(newPassword)
+    const nextVersion = (admin.sessionVersion ?? admin.tokenVersion ?? 0) + 1
     admin.passwordSalt = salt
     admin.passwordHash = passwordHash
-    admin.tokenVersion = (admin.tokenVersion || 0) + 1
+    admin.passwordChangedAt = new Date()
+    admin.sessionVersion = nextVersion
+    admin.tokenVersion = nextVersion
     await admin.save()
 
     await recordActivity({
-      action: 'Admin password updated',
+      action: 'Account password updated',
       detail: admin.email,
       category: 'auth',
-      actor: admin.name,
+      actor: admin.fullName || admin.name,
     })
 
     const session = issueSessionPayload(admin)
@@ -330,6 +416,7 @@ export async function updateAdminPassword(req, res, next) {
       ok: true,
       message: 'Password updated successfully.',
       token: session.token,
+      admin: session.admin,
     })
   } catch (err) {
     return next(err)

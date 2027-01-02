@@ -1,5 +1,6 @@
 import mongoose from 'mongoose'
 import { isDbConnected } from '../config/db.js'
+import { PERMISSIONS, hasPermission } from '../config/rbac.js'
 import Project from '../models/Project.js'
 import { recordActivity } from '../utils/activity.js'
 
@@ -226,8 +227,19 @@ export async function createAdminProject(req, res, next) {
       : String(body.year || new Date().getFullYear()).trim()
 
     const count = await Project.countDocuments()
-    const rawStatus = String(body.status || 'published').trim().toLowerCase()
-    const status = ['published', 'draft', 'archived'].includes(rawStatus) ? rawStatus : 'published'
+    const canPublish = hasPermission(req.admin?.role, PERMISSIONS.PROJECTS_PUBLISH)
+    const rawStatus = String(body.status || (canPublish ? 'published' : 'draft')).trim().toLowerCase()
+    if (!canPublish && rawStatus === 'published') {
+      return res.status(403).json({
+        ok: false,
+        error: 'Team Members can save project drafts, but only Co-Founders or Super Admin can publish.',
+      })
+    }
+    const status = ['published', 'draft', 'archived'].includes(rawStatus)
+      ? rawStatus
+      : canPublish
+        ? 'published'
+        : 'draft'
     const projectType = normalizeProjectType(body.projectType)
 
     const baseSlug = toSlug(body.slug || title)
@@ -267,8 +279,8 @@ export async function createAdminProject(req, res, next) {
       seoTitle: String(body.seoTitle || '').trim(),
       seoDescription: String(body.seoDescription || '').trim(),
       live: String(body.live || '').trim(),
-      featured: Boolean(body.featured),
-      showInHeroSlider: Boolean(body.showInHeroSlider),
+      featured: canPublish ? Boolean(body.featured) : false,
+      showInHeroSlider: canPublish ? Boolean(body.showInHeroSlider) : false,
       isClientWork: projectType === 'Client',
       order: Number.isFinite(Number(body.order)) && body.order !== '' ? Number(body.order) : count,
     })
@@ -321,6 +333,12 @@ export async function updateAdminProject(req, res, next) {
       if (!['published', 'draft', 'archived'].includes(st)) {
         return res.status(400).json({ ok: false, error: 'Invalid publication status.' })
       }
+      if (st === 'published' && !hasPermission(req.admin?.role, PERMISSIONS.PROJECTS_PUBLISH)) {
+        return res.status(403).json({
+          ok: false,
+          error: 'Only Co-Founders or Super Admin can publish projects.',
+        })
+      }
       update.status = st
       if (st === 'archived') {
         update.featured = false
@@ -357,8 +375,16 @@ export async function updateAdminProject(req, res, next) {
     if (body.seoTitle !== undefined) update.seoTitle = String(body.seoTitle).trim()
     if (body.seoDescription !== undefined) update.seoDescription = String(body.seoDescription).trim()
     if (body.live !== undefined) update.live = String(body.live).trim()
-    if (body.featured !== undefined) update.featured = Boolean(body.featured)
-    if (body.showInHeroSlider !== undefined) update.showInHeroSlider = Boolean(body.showInHeroSlider)
+    if (body.featured !== undefined || body.showInHeroSlider !== undefined) {
+      if (!hasPermission(req.admin?.role, PERMISSIONS.PROJECTS_PUBLISH)) {
+        return res.status(403).json({
+          ok: false,
+          error: 'Only Co-Founders or Super Admin can feature projects on the homepage or hero slider.',
+        })
+      }
+      if (body.featured !== undefined) update.featured = Boolean(body.featured)
+      if (body.showInHeroSlider !== undefined) update.showInHeroSlider = Boolean(body.showInHeroSlider)
+    }
     if (body.order !== undefined && Number.isFinite(Number(body.order))) {
       update.order = Number(body.order)
     }

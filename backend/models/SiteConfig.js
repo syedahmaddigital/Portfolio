@@ -93,6 +93,23 @@ const siteConfigSchema = new mongoose.Schema(
       termsAndConditions: { type: legalDocSchema, default: () => ({}) },
       cookiePolicy: { type: legalDocSchema, default: () => ({}) },
     },
+
+    // Global Security & Invitation Settings (Super Admin only)
+    security: {
+      require2FAForCoFounders: { type: Boolean, default: false },
+      allowInvitations: { type: Boolean, default: true },
+      defaultInviteRole: {
+        type: String,
+        enum: ['CO_FOUNDER', 'TEAM_MEMBER'],
+        default: 'TEAM_MEMBER',
+      },
+      defaultInviteStatus: {
+        type: String,
+        enum: ['Pending', 'Active'],
+        default: 'Active',
+      },
+      sessionMaxHours: { type: Number, default: 24, min: 1, max: 168 },
+    },
   },
   { timestamps: true },
 )

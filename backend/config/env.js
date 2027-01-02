@@ -20,6 +20,10 @@ export const env = {
   jwtSecret:
     (process.env.JWT_SECRET || '').trim() ||
     'dev-only-change-jwt-secret-in-env',
+  verifiedOwnerAdminId: (process.env.VERIFIED_OWNER_ADMIN_ID || '6b35521b47f54b0343172964').trim(),
+  verifiedOwnerEmail: (process.env.VERIFIED_OWNER_EMAIL || 'syedahmaddigital@gmail.com')
+    .trim()
+    .toLowerCase(),
   allowedOrigins: rawOrigins
     .split(',')
     .map((origin) => origin.trim())

@@ -1,4 +1,5 @@
 import { isDbConnected } from '../config/db.js'
+import { PERMISSIONS, hasPermission } from '../config/rbac.js'
 import SiteConfig from '../models/SiteConfig.js'
 import { recordActivity } from '../utils/activity.js'
 
@@ -127,6 +128,24 @@ export async function updateAdminSiteConfig(req, res, next) {
     }
 
     const body = req.body ?? {}
+    const role = req.admin?.role
+
+    // Strict per-section RBAC enforcement:
+    // - Homepage copy/visibility requires homepage:write (SUPER_ADMIN, CO_FOUNDER)
+    // - Website Settings & Legal Pages require settings:write (SUPER_ADMIN only)
+    if (body.homepage && !hasPermission(role, PERMISSIONS.HOMEPAGE_WRITE)) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Access denied. You do not have permission to edit homepage settings.',
+      })
+    }
+    if ((body.settings || body.legal) && !hasPermission(role, PERMISSIONS.SETTINGS_WRITE)) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Access denied. Only Super Admin can modify website settings, maintenance mode, or legal pages.',
+      })
+    }
+
     const existing = await SiteConfig.findOne({ key: 'main' }).lean()
     const current = mergeConfig(existing)
 

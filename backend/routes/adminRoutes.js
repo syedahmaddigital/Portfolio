@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import { PERMISSIONS } from '../config/rbac.js'
 import {
   clearSpamMessages,
   createAdminBlog,
@@ -47,86 +48,185 @@ import {
   enableAdmin2FA,
   getSecurityOverview,
   logoutAllDevices,
+  revokeAdminUserSessions,
   setupAdmin2FA,
   updateAdminUser,
+  updateGlobalSecuritySettings,
 } from '../controllers/securityController.js'
 import {
   getAdminSiteConfig,
   updateAdminSiteConfig,
 } from '../controllers/siteConfigController.js'
-import { requireAdminAuth, requireRole } from '../middleware/authMiddleware.js'
+import {
+  protectSuperAdminTarget,
+  requireAdminAuth,
+  requireAnyPermission,
+  requirePermission,
+  requireSuperAdmin,
+} from '../middleware/authMiddleware.js'
 
 const router = Router()
 
+// Every admin route requires a live MongoDB-verified Active user with a valid role
 router.use(requireAdminAuth)
 
-const canWriteContent = requireRole(['super_admin', 'editor'])
-const superAdminOnly = requireRole(['super_admin'])
+router.get('/overview', requirePermission(PERMISSIONS.DASHBOARD_VIEW), getAdminOverview)
 
-router.get('/overview', getAdminOverview)
+// Homepage Management & Website Settings (fine-grained check also enforced inside controller)
+router.get(
+  '/site-config',
+  requireAnyPermission(PERMISSIONS.HOMEPAGE_READ, PERMISSIONS.SETTINGS_READ),
+  getAdminSiteConfig,
+)
+router.put(
+  '/site-config',
+  requireAnyPermission(PERMISSIONS.HOMEPAGE_WRITE, PERMISSIONS.SETTINGS_WRITE),
+  updateAdminSiteConfig,
+)
 
-// Homepage Management & Website Settings
-router.get('/site-config', getAdminSiteConfig)
-router.put('/site-config', canWriteContent, updateAdminSiteConfig)
-
-// Inquiries (CRM)
-router.delete('/messages/spam/clear', canWriteContent, clearSpamMessages)
-router.patch('/messages/:id', canWriteContent, updateAdminMessageStatus)
-router.delete('/messages/:id', canWriteContent, deleteAdminMessage)
+// Client Inquiries (CRM)
+router.delete(
+  '/messages/spam/clear',
+  requirePermission(PERMISSIONS.INQUIRIES_DELETE),
+  clearSpamMessages,
+)
+router.patch(
+  '/messages/:id',
+  requirePermission(PERMISSIONS.INQUIRIES_MANAGE),
+  updateAdminMessageStatus,
+)
+router.delete(
+  '/messages/:id',
+  requirePermission(PERMISSIONS.INQUIRIES_DELETE),
+  deleteAdminMessage,
+)
 
 // Projects Management
-router.get('/projects', listAdminProjects)
-router.post('/projects', canWriteContent, createAdminProject)
-router.post('/projects/bulk', canWriteContent, bulkUpdateAdminProjects)
-router.post('/projects/reorder', canWriteContent, reorderAdminProjects)
-router.post('/projects/:id/duplicate', canWriteContent, duplicateAdminProject)
-router.put('/projects/:id', canWriteContent, updateAdminProject)
-router.patch('/projects/:id', canWriteContent, updateAdminProject)
-router.delete('/projects/:id', canWriteContent, deleteAdminProject)
+router.get('/projects', requirePermission(PERMISSIONS.PROJECTS_READ), listAdminProjects)
+router.post('/projects', requirePermission(PERMISSIONS.PROJECTS_WRITE), createAdminProject)
+router.post(
+  '/projects/bulk',
+  requirePermission(PERMISSIONS.PROJECTS_PUBLISH),
+  bulkUpdateAdminProjects,
+)
+router.post(
+  '/projects/reorder',
+  requirePermission(PERMISSIONS.PROJECTS_PUBLISH),
+  reorderAdminProjects,
+)
+router.post(
+  '/projects/:id/duplicate',
+  requirePermission(PERMISSIONS.PROJECTS_WRITE),
+  duplicateAdminProject,
+)
+router.put('/projects/:id', requirePermission(PERMISSIONS.PROJECTS_WRITE), updateAdminProject)
+router.patch('/projects/:id', requirePermission(PERMISSIONS.PROJECTS_WRITE), updateAdminProject)
+router.delete('/projects/:id', requirePermission(PERMISSIONS.PROJECTS_DELETE), deleteAdminProject)
 
 // Services & Categories Management
-router.get('/services', listAdminServices)
-router.post('/services', canWriteContent, createAdminService)
-router.post('/services/reorder', canWriteContent, reorderAdminServices)
-router.put('/services/:id', canWriteContent, updateAdminService)
-router.patch('/services/:id', canWriteContent, updateAdminService)
-router.delete('/services/:id', canWriteContent, deleteAdminService)
+router.get('/services', requirePermission(PERMISSIONS.SERVICES_READ), listAdminServices)
+router.post('/services', requirePermission(PERMISSIONS.SERVICES_WRITE), createAdminService)
+router.post(
+  '/services/reorder',
+  requirePermission(PERMISSIONS.SERVICES_WRITE),
+  reorderAdminServices,
+)
+router.put('/services/:id', requirePermission(PERMISSIONS.SERVICES_WRITE), updateAdminService)
+router.patch('/services/:id', requirePermission(PERMISSIONS.SERVICES_WRITE), updateAdminService)
+router.delete('/services/:id', requirePermission(PERMISSIONS.SERVICES_DELETE), deleteAdminService)
 
-router.post('/service-categories', canWriteContent, createAdminServiceCategory)
-router.post('/service-categories/reorder', canWriteContent, reorderAdminServiceCategories)
-router.put('/service-categories/:id', canWriteContent, updateAdminServiceCategory)
-router.patch('/service-categories/:id', canWriteContent, updateAdminServiceCategory)
-router.delete('/service-categories/:id', canWriteContent, deleteAdminServiceCategory)
+router.post(
+  '/service-categories',
+  requirePermission(PERMISSIONS.SERVICES_WRITE),
+  createAdminServiceCategory,
+)
+router.post(
+  '/service-categories/reorder',
+  requirePermission(PERMISSIONS.SERVICES_WRITE),
+  reorderAdminServiceCategories,
+)
+router.put(
+  '/service-categories/:id',
+  requirePermission(PERMISSIONS.SERVICES_WRITE),
+  updateAdminServiceCategory,
+)
+router.patch(
+  '/service-categories/:id',
+  requirePermission(PERMISSIONS.SERVICES_WRITE),
+  updateAdminServiceCategory,
+)
+router.delete(
+  '/service-categories/:id',
+  requirePermission(PERMISSIONS.SERVICES_DELETE),
+  deleteAdminServiceCategory,
+)
 
-// Team Members
-router.post('/team', canWriteContent, createAdminTeamMember)
-router.post('/team/reorder', canWriteContent, reorderAdminTeamMembers)
-router.put('/team/:id', canWriteContent, updateAdminTeamMember)
-router.patch('/team/:id', canWriteContent, updateAdminTeamMember)
-router.delete('/team/:id', canWriteContent, deleteAdminTeamMember)
+// Team Profiles Management (Public Agency Team — separate from Dashboard RBAC roles)
+router.post('/team', requirePermission(PERMISSIONS.TEAM_WRITE), createAdminTeamMember)
+router.post('/team/reorder', requirePermission(PERMISSIONS.TEAM_WRITE), reorderAdminTeamMembers)
+router.put('/team/:id', requirePermission(PERMISSIONS.TEAM_WRITE), updateAdminTeamMember)
+router.patch('/team/:id', requirePermission(PERMISSIONS.TEAM_WRITE), updateAdminTeamMember)
+router.delete('/team/:id', requirePermission(PERMISSIONS.TEAM_DELETE), deleteAdminTeamMember)
 
 // Blogs & SEO
-router.post('/blogs', canWriteContent, createAdminBlog)
-router.put('/blogs/:id', canWriteContent, updateAdminBlog)
-router.delete('/blogs/:id', canWriteContent, deleteAdminBlog)
+router.post('/blogs', requirePermission(PERMISSIONS.BLOGS_WRITE), createAdminBlog)
+router.put('/blogs/:id', requirePermission(PERMISSIONS.BLOGS_WRITE), updateAdminBlog)
+router.delete('/blogs/:id', requirePermission(PERMISSIONS.BLOGS_DELETE), deleteAdminBlog)
 
-// Media Library (tracked in DB + WebP optimization + usage tracking)
-router.get('/media', listAdminMedia)
-router.post('/media', canWriteContent, uploadMediaAsset)
-router.patch('/media/:id', canWriteContent, updateMediaAsset)
-router.post('/media/:id/replace', canWriteContent, replaceMediaAsset)
-router.delete('/media/:id', canWriteContent, deleteMediaAsset)
-router.post('/upload', canWriteContent, uploadMediaAsset)
+// Media Library
+router.get('/media', requirePermission(PERMISSIONS.MEDIA_READ), listAdminMedia)
+router.post('/media', requirePermission(PERMISSIONS.MEDIA_UPLOAD), uploadMediaAsset)
+router.patch('/media/:id', requirePermission(PERMISSIONS.MEDIA_MANAGE), updateMediaAsset)
+router.post('/media/:id/replace', requirePermission(PERMISSIONS.MEDIA_MANAGE), replaceMediaAsset)
+router.delete('/media/:id', requirePermission(PERMISSIONS.MEDIA_DELETE), deleteMediaAsset)
+router.post('/upload', requirePermission(PERMISSIONS.MEDIA_UPLOAD), uploadMediaAsset)
 
-// Security, 2FA, RBAC, Login History & Backups
-router.get('/security/overview', getSecurityOverview)
-router.post('/security/2fa/setup', setupAdmin2FA)
-router.post('/security/2fa/enable', enableAdmin2FA)
-router.post('/security/2fa/disable', disableAdmin2FA)
-router.post('/security/logout-all', logoutAllDevices)
-router.get('/security/backup', superAdminOnly, downloadDatabaseBackup)
-router.post('/security/users', superAdminOnly, createAdminUser)
-router.patch('/security/users/:id', superAdminOnly, updateAdminUser)
-router.delete('/security/users/:id', superAdminOnly, deleteAdminUser)
+// Security, 2FA, RBAC Users, Global Security Settings & Database Backups
+router.get('/security/overview', requirePermission(PERMISSIONS.SECURITY_SELF), getSecurityOverview)
+router.post('/security/2fa/setup', requirePermission(PERMISSIONS.SECURITY_SELF), setupAdmin2FA)
+router.post('/security/2fa/enable', requirePermission(PERMISSIONS.SECURITY_SELF), enableAdmin2FA)
+router.post('/security/2fa/disable', requirePermission(PERMISSIONS.SECURITY_SELF), disableAdmin2FA)
+router.post('/security/logout-all', requirePermission(PERMISSIONS.SECURITY_SELF), logoutAllDevices)
+
+// SUPER_ADMIN ONLY governance endpoints
+router.put(
+  '/security/settings',
+  requireSuperAdmin,
+  requirePermission(PERMISSIONS.SECURITY_MANAGE_GLOBAL, PERMISSIONS.INVITATIONS_MANAGE),
+  updateGlobalSecuritySettings,
+)
+router.get(
+  '/security/backup',
+  requireSuperAdmin,
+  requirePermission(PERMISSIONS.BACKUPS_EXPORT),
+  downloadDatabaseBackup,
+)
+router.post(
+  '/security/users',
+  requireSuperAdmin,
+  requirePermission(PERMISSIONS.USERS_INVITE),
+  createAdminUser,
+)
+router.patch(
+  '/security/users/:id',
+  requireSuperAdmin,
+  requireAnyPermission(PERMISSIONS.USERS_CHANGE_ROLE, PERMISSIONS.USERS_MANAGE_STATUS),
+  protectSuperAdminTarget,
+  updateAdminUser,
+)
+router.post(
+  '/security/users/:id/revoke-sessions',
+  requireSuperAdmin,
+  requirePermission(PERMISSIONS.USERS_REVOKE_SESSIONS),
+  protectSuperAdminTarget,
+  revokeAdminUserSessions,
+)
+router.delete(
+  '/security/users/:id',
+  requireSuperAdmin,
+  requirePermission(PERMISSIONS.USERS_DELETE),
+  protectSuperAdminTarget,
+  deleteAdminUser,
+)
 
 export default router

@@ -1,6 +1,14 @@
-import mongoose from 'mongoose'
 import { isDbConnected } from '../config/db.js'
-import { normalizeRole } from '../middleware/authMiddleware.js'
+import { env } from '../config/env.js'
+import {
+  ACCOUNT_STATUSES,
+  PERMISSIONS,
+  ROLES,
+  hasPermission,
+  isValidAccountStatus,
+  normalizeRoleStrict,
+} from '../config/rbac.js'
+import { isProtectedSuperAdminDoc, resolveVerifiedRole } from '../middleware/authMiddleware.js'
 import Admin from '../models/Admin.js'
 import BlogPost from '../models/BlogPost.js'
 import LoginHistory from '../models/LoginHistory.js'
@@ -22,8 +30,52 @@ import {
   verifyPassword,
   verifyTotpCode,
 } from '../utils/security.js'
+import { serializeSessionAdmin } from './authController.js'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+const DEFAULT_SECURITY_SETTINGS = {
+  require2FAForCoFounders: false,
+  allowInvitations: true,
+  defaultInviteRole: ROLES.TEAM_MEMBER,
+  defaultInviteStatus: ACCOUNT_STATUSES.ACTIVE,
+  sessionMaxHours: 24,
+}
+
+function serializeDirectoryUser(a, inviterMap) {
+  const role = resolveVerifiedRole(a) || ROLES.TEAM_MEMBER
+  const fullName = a.fullName || a.name || 'Dashboard User'
+  const accountStatus =
+    a.accountStatus ||
+    (a.active === false ? ACCOUNT_STATUSES.DISABLED : ACCOUNT_STATUSES.ACTIVE)
+  const sessionVersion =
+    typeof a.sessionVersion === 'number'
+      ? a.sessionVersion
+      : typeof a.tokenVersion === 'number'
+        ? a.tokenVersion
+        : 0
+  const inviterId = a.invitedBy ? String(a.invitedBy) : null
+
+  return {
+    id: String(a._id),
+    fullName,
+    name: fullName,
+    email: a.email,
+    role,
+    accountStatus,
+    profileImage: a.profileImage || '',
+    invitedBy: inviterId ? inviterMap.get(inviterId) || inviterId : null,
+    emailVerified: Boolean(a.emailVerified),
+    twoFactorEnabled: Boolean(a.twoFactorEnabled),
+    sessionVersion,
+    isVerifiedOwner: Boolean(a.isVerifiedOwner) || String(a._id) === env.verifiedOwnerAdminId,
+    isProtectedSuperAdmin: isProtectedSuperAdminDoc(a),
+    lastLoginAt: a.lastLoginAt || null,
+    passwordChangedAt: a.passwordChangedAt || null,
+    createdAt: a.createdAt || null,
+    updatedAt: a.updatedAt || null,
+  }
+}
 
 export async function getSecurityOverview(req, res, next) {
   try {
@@ -31,49 +83,39 @@ export async function getSecurityOverview(req, res, next) {
       return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
     }
 
-    const [
-      currentAdmin,
-      admins,
-      history,
-      counts,
-    ] = await Promise.all([
+    const role = req.admin.role
+    const canReadUsers = hasPermission(role, PERMISSIONS.USERS_READ)
+    const canReadAudit = hasPermission(role, PERMISSIONS.SECURITY_AUDIT_LOGS)
+    const canManageGlobal = hasPermission(role, PERMISSIONS.SECURITY_MANAGE_GLOBAL)
+    const canExportBackups = hasPermission(role, PERMISSIONS.BACKUPS_EXPORT)
+
+    const [currentAdminDoc, admins, history, siteConfigDoc, counts] = await Promise.all([
       Admin.findById(req.admin.id).lean(),
-      Admin.find().sort({ createdAt: 1 }).lean(),
-      LoginHistory.find().sort({ createdAt: -1 }).limit(25).lean(),
-      Promise.all([
-        Project.countDocuments(),
-        ServiceCategory.countDocuments(),
-        ServiceItem.countDocuments(),
-        TeamMember.countDocuments(),
-        BlogPost.countDocuments(),
-        Message.countDocuments(),
-        MediaAsset.countDocuments(),
-      ]),
+      canReadUsers ? Admin.find().sort({ createdAt: 1 }).lean() : Promise.resolve([]),
+      canReadAudit ? LoginHistory.find().sort({ createdAt: -1 }).limit(30).lean() : Promise.resolve([]),
+      canManageGlobal ? SiteConfig.findOne({ key: 'main' }).select('security').lean() : Promise.resolve(null),
+      canExportBackups
+        ? Promise.all([
+            Project.countDocuments(),
+            ServiceCategory.countDocuments(),
+            ServiceItem.countDocuments(),
+            TeamMember.countDocuments(),
+            BlogPost.countDocuments(),
+            Message.countDocuments(),
+            MediaAsset.countDocuments(),
+          ])
+        : Promise.resolve(null),
     ])
+
+    const inviterMap = new Map()
+    admins.forEach((a) => {
+      inviterMap.set(String(a._id), a.fullName || a.name || a.email)
+    })
 
     return res.json({
       ok: true,
-      currentAdmin: currentAdmin
-        ? {
-            id: String(currentAdmin._id),
-            name: currentAdmin.name,
-            email: currentAdmin.email,
-            role: normalizeRole(currentAdmin.role),
-            twoFactorEnabled: Boolean(currentAdmin.twoFactorEnabled),
-            tokenVersion: currentAdmin.tokenVersion || 0,
-            lastLoginAt: currentAdmin.lastLoginAt,
-          }
-        : null,
-      admins: admins.map((a) => ({
-        id: String(a._id),
-        name: a.name,
-        email: a.email,
-        role: normalizeRole(a.role),
-        active: a.active !== false,
-        twoFactorEnabled: Boolean(a.twoFactorEnabled),
-        lastLoginAt: a.lastLoginAt,
-        createdAt: a.createdAt,
-      })),
+      currentAdmin: currentAdminDoc ? serializeSessionAdmin(currentAdminDoc) : null,
+      admins: admins.map((a) => serializeDirectoryUser(a, inviterMap)),
       loginHistory: history.map((h) => ({
         id: String(h._id),
         email: h.email,
@@ -82,15 +124,20 @@ export async function getSecurityOverview(req, res, next) {
         deviceLabel: h.deviceLabel || 'Web Browser',
         createdAt: h.createdAt,
       })),
-      backupSummary: {
-        projects: counts[0],
-        serviceCategories: counts[1],
-        services: counts[2],
-        teamMembers: counts[3],
-        blogs: counts[4],
-        inquiries: counts[5],
-        mediaAssets: counts[6],
-      },
+      securitySettings: canManageGlobal
+        ? { ...DEFAULT_SECURITY_SETTINGS, ...(siteConfigDoc?.security || {}) }
+        : null,
+      backupSummary: counts
+        ? {
+            projects: counts[0],
+            serviceCategories: counts[1],
+            services: counts[2],
+            teamMembers: counts[3],
+            blogs: counts[4],
+            inquiries: counts[5],
+            mediaAssets: counts[6],
+          }
+        : null,
     })
   } catch (err) {
     return next(err)
@@ -102,19 +149,16 @@ export async function setupAdmin2FA(req, res, next) {
     if (!isDbConnected()) {
       return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
     }
+    // Self-only: operates strictly on req.admin.id
     const admin = await Admin.findById(req.admin.id).select('+twoFactorSecret')
-    if (!admin) return res.status(404).json({ ok: false, error: 'Admin account not found.' })
+    if (!admin) return res.status(404).json({ ok: false, error: 'Account not found.' })
 
     const secret = generateTotpSecret()
     admin.twoFactorSecret = secret
     await admin.save()
 
     const otpauthUri = buildOtpAuthUri({ secret, email: admin.email })
-    return res.json({
-      ok: true,
-      secret,
-      otpauthUri,
-    })
+    return res.json({ ok: true, secret, otpauthUri })
   } catch (err) {
     return next(err)
   }
@@ -143,7 +187,7 @@ export async function enableAdmin2FA(req, res, next) {
       action: 'Two-factor authentication enabled',
       detail: admin.email,
       category: 'auth',
-      actor: admin.name,
+      actor: admin.fullName || admin.name,
     })
 
     return res.json({
@@ -178,7 +222,7 @@ export async function disableAdmin2FA(req, res, next) {
       action: 'Two-factor authentication disabled',
       detail: admin.email,
       category: 'auth',
-      actor: admin.name,
+      actor: admin.fullName || admin.name,
     })
 
     return res.json({ ok: true, twoFactorEnabled: false })
@@ -193,26 +237,28 @@ export async function logoutAllDevices(req, res, next) {
       return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
     }
     const keepCurrent = req.body?.keepCurrent !== false
+    // Self-only session revocation
     const admin = await Admin.findById(req.admin.id)
-    if (!admin) return res.status(404).json({ ok: false, error: 'Admin account not found.' })
+    if (!admin) return res.status(404).json({ ok: false, error: 'Account not found.' })
 
-    admin.tokenVersion = (admin.tokenVersion || 0) + 1
+    const nextVersion = (admin.sessionVersion ?? admin.tokenVersion ?? 0) + 1
+    admin.sessionVersion = nextVersion
+    admin.tokenVersion = nextVersion
     await admin.save()
 
     await recordActivity({
-      action: 'Signed out all devices',
+      action: 'Signed out all own devices',
       detail: admin.email,
       category: 'auth',
-      actor: admin.name,
+      actor: admin.fullName || admin.name,
     })
 
     const nextToken = keepCurrent
       ? signAuthToken({
           sub: String(admin._id),
           email: admin.email,
-          name: admin.name,
-          role: normalizeRole(admin.role),
-          tv: admin.tokenVersion,
+          sv: nextVersion,
+          tv: nextVersion,
         })
       : ''
 
@@ -228,132 +274,327 @@ export async function logoutAllDevices(req, res, next) {
   }
 }
 
+// SUPER_ADMIN ONLY: Invite / create a new dashboard user (CO_FOUNDER or TEAM_MEMBER)
 export async function createAdminUser(req, res, next) {
   try {
     if (!isDbConnected()) {
       return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
     }
-    const name = String(req.body?.name || '').trim()
+
+    const cfg = await SiteConfig.findOne({ key: 'main' }).select('security').lean()
+    const secCfg = { ...DEFAULT_SECURITY_SETTINGS, ...(cfg?.security || {}) }
+    if (secCfg.allowInvitations === false) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Dashboard invitations are currently disabled in Global Security Settings.',
+      })
+    }
+
+    const fullName = String(req.body?.fullName || req.body?.name || '').trim()
     const email = String(req.body?.email || '').trim().toLowerCase()
     const password = String(req.body?.password || '')
-    const role = ['super_admin', 'editor', 'viewer'].includes(req.body?.role)
-      ? req.body.role
-      : 'editor'
+    const profileImage = String(req.body?.profileImage || '').trim().slice(0, 500)
 
-    if (name.length < 2 || !EMAIL_RE.test(email) || password.length < 8) {
+    // Strictly restrict invited roles to CO_FOUNDER or TEAM_MEMBER (verified owner remains sole SUPER_ADMIN)
+    const requestedRole = String(req.body?.role || secCfg.defaultInviteRole || ROLES.TEAM_MEMBER).trim()
+    if (requestedRole === ROLES.SUPER_ADMIN) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Additional Super Admin accounts cannot be created via invitations. Choose CO_FOUNDER or TEAM_MEMBER.',
+      })
+    }
+    const role = [ROLES.CO_FOUNDER, ROLES.TEAM_MEMBER].includes(requestedRole)
+      ? requestedRole
+      : null
+
+    if (!role) {
       return res.status(400).json({
         ok: false,
-        error: 'Name, valid email, and password (at least 8 characters) are required.',
+        error: 'Invalid dashboard role. Allowed roles: CO_FOUNDER or TEAM_MEMBER.',
+      })
+    }
+
+    const requestedStatus = String(
+      req.body?.accountStatus || secCfg.defaultInviteStatus || ACCOUNT_STATUSES.ACTIVE,
+    ).trim()
+    const accountStatus = isValidAccountStatus(requestedStatus)
+      ? requestedStatus
+      : ACCOUNT_STATUSES.ACTIVE
+
+    if (fullName.length < 2 || !EMAIL_RE.test(email) || password.length < 8) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Full name, valid email, and password (at least 8 characters) are required.',
       })
     }
 
     const exists = await Admin.findOne({ email }).lean()
     if (exists) {
-      return res.status(409).json({ ok: false, error: 'An admin user with this email already exists.' })
+      return res.status(409).json({ ok: false, error: 'A dashboard user with this email already exists.' })
     }
 
     const { salt, passwordHash } = hashPassword(password)
     const created = await Admin.create({
-      name,
+      fullName,
+      name: fullName,
       email,
       passwordSalt: salt,
       passwordHash,
       role,
-      active: true,
+      accountStatus,
+      active: accountStatus === ACCOUNT_STATUSES.ACTIVE,
+      profileImage,
+      invitedBy: req.admin.id,
+      emailVerified: Boolean(req.body?.emailVerified),
+      passwordChangedAt: new Date(),
+      sessionVersion: 0,
+      tokenVersion: 0,
+      isVerifiedOwner: false,
     })
 
     await recordActivity({
-      action: 'Admin user created',
-      detail: `${created.email} (${created.role})`,
+      action: 'Dashboard user invited',
+      detail: `${created.email} (${created.role} · ${created.accountStatus})`,
       category: 'auth',
-      actor: req.admin?.name || 'Admin',
+      actor: req.admin.fullName,
     })
 
+    const inviterMap = new Map([[req.admin.id, req.admin.fullName]])
     return res.status(201).json({
       ok: true,
-      user: {
-        id: String(created._id),
-        name: created.name,
-        email: created.email,
-        role: created.role,
-        active: true,
-      },
+      user: serializeDirectoryUser(created.toObject(), inviterMap),
     })
   } catch (err) {
     return next(err)
   }
 }
 
+// SUPER_ADMIN ONLY + protectSuperAdminTarget middleware: Update role, accountStatus, or basic profile
 export async function updateAdminUser(req, res, next) {
   try {
     if (!isDbConnected()) {
       return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
     }
+
     const { id } = req.params
-    if (!mongoose.isValidObjectId(id)) {
-      return res.status(400).json({ ok: false, error: 'Invalid admin user ID.' })
-    }
-    if (id === req.admin.id && req.body?.active === false) {
-      return res.status(400).json({ ok: false, error: 'You cannot deactivate your own active account.' })
-    }
-
-    const update = {}
-    if (req.body?.role && ['super_admin', 'editor', 'viewer'].includes(req.body.role)) {
-      update.role = req.body.role
-    }
-    if (req.body?.active !== undefined) {
-      update.active = Boolean(req.body.active)
+    if (id === req.admin.id) {
+      return res.status(403).json({
+        ok: false,
+        error: 'You cannot change your own role or account status here.',
+      })
     }
 
-    const updated = await Admin.findByIdAndUpdate(id, { $set: update }, { returnDocument: 'after' }).lean()
-    if (!updated) return res.status(404).json({ ok: false, error: 'Admin user not found.' })
+    const existing = await Admin.findById(id)
+    if (!existing) {
+      return res.status(404).json({ ok: false, error: 'Dashboard user not found.' })
+    }
+
+    // Defense-in-depth Super Admin guard
+    if (isProtectedSuperAdminDoc(existing)) {
+      return res.status(403).json({
+        ok: false,
+        error: 'The Super Admin account is strictly protected and cannot be modified.',
+      })
+    }
+
+    if (req.body?.role !== undefined) {
+      if (req.body.role === ROLES.SUPER_ADMIN) {
+        return res.status(403).json({
+          ok: false,
+          error: 'Promoting another user to SUPER_ADMIN is disabled to protect verified owner control.',
+        })
+      }
+      if (![ROLES.CO_FOUNDER, ROLES.TEAM_MEMBER].includes(req.body.role)) {
+        return res.status(400).json({
+          ok: false,
+          error: 'Invalid role. Allowed roles: CO_FOUNDER or TEAM_MEMBER.',
+        })
+      }
+      existing.role = req.body.role
+    }
+
+    if (req.body?.accountStatus !== undefined) {
+      if (!isValidAccountStatus(req.body.accountStatus)) {
+        return res.status(400).json({
+          ok: false,
+          error: 'Invalid account status. Allowed: Pending, Active, Suspended, Disabled.',
+        })
+      }
+      existing.accountStatus = req.body.accountStatus
+      existing.active = req.body.accountStatus === ACCOUNT_STATUSES.ACTIVE
+      // Immediately revoke active sessions whenever an account is Suspended or Disabled
+      if (req.body.accountStatus !== ACCOUNT_STATUSES.ACTIVE) {
+        const nextSv = (existing.sessionVersion ?? existing.tokenVersion ?? 0) + 1
+        existing.sessionVersion = nextSv
+        existing.tokenVersion = nextSv
+      }
+    }
+
+    if (req.body?.fullName !== undefined) {
+      const nextName = String(req.body.fullName).trim().slice(0, 100)
+      if (nextName.length >= 2) {
+        existing.fullName = nextName
+        existing.name = nextName
+      }
+    }
+
+    if (req.body?.emailVerified !== undefined) {
+      existing.emailVerified = Boolean(req.body.emailVerified)
+    }
+
+    if (req.body?.profileImage !== undefined) {
+      existing.profileImage = String(req.body.profileImage).trim().slice(0, 500)
+    }
+
+    await existing.save()
 
     await recordActivity({
-      action: 'Admin permissions updated',
-      detail: `${updated.email} · ${normalizeRole(updated.role)}`,
+      action: 'Dashboard user permissions updated',
+      detail: `${existing.email} · ${existing.role} · ${existing.accountStatus}`,
       category: 'auth',
-      actor: req.admin?.name || 'Admin',
+      actor: req.admin.fullName,
     })
 
     return res.json({
       ok: true,
-      user: {
-        id: String(updated._id),
-        name: updated.name,
-        email: updated.email,
-        role: normalizeRole(updated.role),
-        active: updated.active !== false,
-      },
+      user: serializeDirectoryUser(existing.toObject(), new Map()),
     })
   } catch (err) {
     return next(err)
   }
 }
 
+// SUPER_ADMIN ONLY + protectSuperAdminTarget middleware: Revoke all active sessions of another user
+export async function revokeAdminUserSessions(req, res, next) {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
+    }
+
+    const { id } = req.params
+    const target = await Admin.findById(id)
+    if (!target) {
+      return res.status(404).json({ ok: false, error: 'Dashboard user not found.' })
+    }
+
+    if (isProtectedSuperAdminDoc(target)) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Super Admin sessions cannot be revoked by user management endpoints.',
+      })
+    }
+
+    const nextSv = (target.sessionVersion ?? target.tokenVersion ?? 0) + 1
+    target.sessionVersion = nextSv
+    target.tokenVersion = nextSv
+    await target.save()
+
+    await recordActivity({
+      action: 'Revoked dashboard user sessions',
+      detail: target.email,
+      category: 'auth',
+      actor: req.admin.fullName,
+    })
+
+    return res.json({
+      ok: true,
+      sessionVersion: nextSv,
+      message: `All active sessions for ${target.email} have been revoked.`,
+    })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+// SUPER_ADMIN ONLY + protectSuperAdminTarget middleware: Delete a non-Super-Admin dashboard user
 export async function deleteAdminUser(req, res, next) {
   try {
     if (!isDbConnected()) {
       return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
     }
+
     const { id } = req.params
-    if (!mongoose.isValidObjectId(id)) {
-      return res.status(400).json({ ok: false, error: 'Invalid admin user ID.' })
-    }
     if (id === req.admin.id) {
-      return res.status(400).json({ ok: false, error: 'You cannot delete your own account.' })
+      return res.status(403).json({ ok: false, error: 'You cannot delete your own account.' })
     }
 
-    const deleted = await Admin.findByIdAndDelete(id)
-    if (!deleted) return res.status(404).json({ ok: false, error: 'Admin user not found.' })
+    const target = await Admin.findById(id).lean()
+    if (!target) {
+      return res.status(404).json({ ok: false, error: 'Dashboard user not found.' })
+    }
+
+    if (isProtectedSuperAdminDoc(target)) {
+      return res.status(403).json({
+        ok: false,
+        error: 'The Super Admin account is strictly protected and cannot be deleted.',
+      })
+    }
+
+    await Admin.findByIdAndDelete(id)
 
     await recordActivity({
-      action: 'Admin user removed',
-      detail: deleted.email,
+      action: 'Dashboard user removed',
+      detail: target.email,
       category: 'auth',
-      actor: req.admin?.name || 'Admin',
+      actor: req.admin.fullName,
     })
 
     return res.json({ ok: true, deletedId: id })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+// SUPER_ADMIN ONLY: Manage global security & invitation settings
+export async function updateGlobalSecuritySettings(req, res, next) {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
+    }
+
+    const body = req.body ?? {}
+    const existing = await SiteConfig.findOne({ key: 'main' }).select('security').lean()
+    const current = { ...DEFAULT_SECURITY_SETTINGS, ...(existing?.security || {}) }
+
+    const nextSecurity = {
+      require2FAForCoFounders:
+        body.require2FAForCoFounders !== undefined
+          ? Boolean(body.require2FAForCoFounders)
+          : current.require2FAForCoFounders,
+      allowInvitations:
+        body.allowInvitations !== undefined
+          ? Boolean(body.allowInvitations)
+          : current.allowInvitations,
+      defaultInviteRole: [ROLES.CO_FOUNDER, ROLES.TEAM_MEMBER].includes(body.defaultInviteRole)
+        ? body.defaultInviteRole
+        : current.defaultInviteRole,
+      defaultInviteStatus: [ACCOUNT_STATUSES.PENDING, ACCOUNT_STATUSES.ACTIVE].includes(
+        body.defaultInviteStatus,
+      )
+        ? body.defaultInviteStatus
+        : current.defaultInviteStatus,
+      sessionMaxHours:
+        Number.isFinite(Number(body.sessionMaxHours)) &&
+        Number(body.sessionMaxHours) >= 1 &&
+        Number(body.sessionMaxHours) <= 168
+          ? Math.round(Number(body.sessionMaxHours))
+          : current.sessionMaxHours,
+    }
+
+    await SiteConfig.findOneAndUpdate(
+      { key: 'main' },
+      { $set: { key: 'main', security: nextSecurity } },
+      { upsert: true, returnDocument: 'after' },
+    )
+
+    await recordActivity({
+      action: 'Global security & invitation settings updated',
+      detail: `Invitations: ${nextSecurity.allowInvitations ? 'Open' : 'Paused'} · Default: ${nextSecurity.defaultInviteRole}`,
+      category: 'auth',
+      actor: req.admin.fullName,
+    })
+
+    return res.json({ ok: true, securitySettings: nextSecurity })
   } catch (err) {
     return next(err)
   }
@@ -389,12 +630,12 @@ export async function downloadDatabaseBackup(req, res, next) {
       action: 'Database backup exported',
       detail: `${projects.length} projects, ${services.length} services, ${inquiries.length} inquiries`,
       category: 'auth',
-      actor: req.admin?.name || 'Admin',
+      actor: req.admin.fullName,
     })
 
     const payload = {
       exportedAt: new Date().toISOString(),
-      exportedBy: req.admin?.email || 'admin',
+      exportedBy: req.admin.email,
       version: '1.0',
       counts: {
         projects: projects.length,
@@ -425,4 +666,3 @@ export async function downloadDatabaseBackup(req, res, next) {
     return next(err)
   }
 }
-
