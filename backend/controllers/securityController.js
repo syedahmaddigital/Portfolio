@@ -150,6 +150,7 @@ function serializeLimitedDirectoryUser(a) {
 
 export async function getSecurityOverview(req, res, next) {
   try {
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate')
     if (!isDbConnected()) {
       return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
     }

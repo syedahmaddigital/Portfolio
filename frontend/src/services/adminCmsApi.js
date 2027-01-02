@@ -100,7 +100,7 @@ export const adminMediaApi = {
 
 export const adminSecurityApi = {
   getOverview(token) {
-    return requestJson(`${API}/api/admin/security/overview`, {
+    return requestJson(`${API}/api/admin/security/overview?t=${Date.now()}`, {
       token,
       fallbackError: 'Could not load security data.',
     })

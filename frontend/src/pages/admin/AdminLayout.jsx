@@ -125,6 +125,7 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
   const [nowTs, setNowTs] = useState(() => Date.now())
+  const [refreshVersion, setRefreshVersion] = useState(0)
   const [loading, setLoading] = useState(false)
   const [banner, setBanner] = useState({ type: '', text: '' })
 
@@ -179,6 +180,7 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
         setAdmin(profileRes.admin)
         setOverview(overviewRes)
         setNowTs(Date.now())
+        setRefreshVersion((v) => v + 1)
       } catch (err) {
         if (
           err.message?.toLowerCase().includes('session') ||
@@ -960,6 +962,7 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
                     canAll,
                     overview,
                     refreshData,
+                    refreshVersion,
                     notify,
                     uploadedAssets,
                     setUploadedAssets,

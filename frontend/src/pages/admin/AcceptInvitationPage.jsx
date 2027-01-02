@@ -4,6 +4,7 @@ import { acceptInvitation, fetchInvitationDetails } from '../../api.js'
 import SEO from '../../components/ui/SEO.jsx'
 import { getRoleLabel } from '../../config/rbac.js'
 import { brand } from '../../data.js'
+import { broadcastSiteSync } from '../../services/adminCmsApi.js'
 import { adminInputCls } from './adminUtils.js'
 import { ROLE_BADGE_STYLES, passwordStrength } from './security/securityHelpers.js'
 
@@ -93,6 +94,7 @@ export default function AcceptInvitationPage() {
     setSubmitting(true)
     try {
       const res = await acceptInvitation({ token, password })
+      broadcastSiteSync('sa-security-sync')
       const email = res.email || invitation?.email || ''
       // Redirect cleanly to the existing admin login page so the employee signs in manually
       navigate(`/admin?activated=1${email ? `&email=${encodeURIComponent(email)}` : ''}`, {

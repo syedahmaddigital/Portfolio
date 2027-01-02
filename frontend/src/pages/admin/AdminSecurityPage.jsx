@@ -32,7 +32,8 @@ import {
 } from './security/securityHelpers.js'
 
 export default function AdminSecurityPage() {
-  const { token, setSessionToken, clearSession, refreshData, notify } = useOutletContext()
+  const { token, setSessionToken, clearSession, refreshData, refreshVersion, notify } =
+    useOutletContext()
   const { can } = usePermissions()
   const [activeTab, setActiveTab] = useState('account')
   const [loading, setLoading] = useState(true)
@@ -115,7 +116,52 @@ export default function AdminSecurityPage() {
     return () => {
       active = false
     }
-  }, [token, notify])
+  }, [token, refreshVersion, activeTab, notify])
+
+  // Auto-sync live status on browser tab focus, cross-tab activation broadcast,
+  // and every 10s while pending invitations/users exist so remote acceptances appear automatically.
+  const hasPendingRecords = useMemo(() => {
+    const pendingUsers = (data?.admins || []).some((u) => u.accountStatus === 'Pending')
+    const pendingInvs = (data?.invitations || []).some((i) => i.status === 'Pending')
+    return pendingUsers || pendingInvs
+  }, [data?.admins, data?.invitations])
+
+  useEffect(() => {
+    if (!token) return undefined
+
+    const silentRefresh = () => {
+      if (document.visibilityState === 'hidden') return
+      adminSecurityApi
+        .getOverview(token)
+        .then((res) => {
+          setData(res)
+          if (res.securitySettings) setSecSettings(res.securitySettings)
+        })
+        .catch(() => {})
+    }
+
+    const onStorage = (e) => {
+      if (e.key === 'sa-security-sync') silentRefresh()
+    }
+
+    window.addEventListener('focus', silentRefresh)
+    window.addEventListener('sa-security-sync', silentRefresh)
+    window.addEventListener('storage', onStorage)
+    document.addEventListener('visibilitychange', silentRefresh)
+
+    let pollId = null
+    if (hasPendingRecords && (activeTab === 'users' || activeTab === 'invitations')) {
+      pollId = window.setInterval(silentRefresh, 10_000)
+    }
+
+    return () => {
+      window.removeEventListener('focus', silentRefresh)
+      window.removeEventListener('sa-security-sync', silentRefresh)
+      window.removeEventListener('storage', onStorage)
+      document.removeEventListener('visibilitychange', silentRefresh)
+      if (pollId) window.clearInterval(pollId)
+    }
+  }, [token, hasPendingRecords, activeTab])
 
   // My Account Handlers
   const handleOwnProfileSave = async (e) => {
