@@ -289,18 +289,18 @@ export default function AdminSettingsPage() {
               role="tab"
               aria-selected={active}
               onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex min-h-[38px] items-center gap-2 rounded-[9px] px-3.5 text-[13px] font-semibold transition-all ${
+              className={`inline-flex min-h-[36px] items-center gap-2 rounded-[8px] px-3.5 text-[13px] font-medium transition-all duration-150 ${
                 active
-                  ? 'bg-brand text-navy shadow-xs'
-                  : 'text-secondary hover:bg-canvas/70 hover:text-foreground'
+                  ? 'bg-[#22D3EE]/[0.12] text-foreground ring-1 ring-[#22D3EE]/30 [html[data-theme="light"]_&]:bg-[#08647C]/[0.10] [html[data-theme="light"]_&]:ring-[#08647C]/25'
+                  : 'text-secondary hover:bg-canvas-subtle hover:text-foreground'
               }`}
             >
-              {tab.icon}
+              <span className={active ? 'text-accent-text' : 'text-secondary'}>{tab.icon}</span>
               <span>{tab.label}</span>
               {typeof tab.count === 'number' && (
                 <span
-                  className={`rounded-md px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
-                    active ? 'bg-navy/15 text-navy' : 'bg-canvas text-secondary'
+                  className={`rounded-[5px] px-1.5 py-0.5 text-[11px] font-medium tabular-nums ${
+                    active ? 'bg-[#22D3EE]/15 text-accent-text' : 'bg-canvas-subtle text-secondary'
                   }`}
                 >
                   {tab.count}
@@ -308,7 +308,7 @@ export default function AdminSettingsPage() {
               )}
               {tab.activeAlert && (
                 <span
-                  className={`h-2 w-2 rounded-full ${active ? 'bg-navy' : 'bg-amber-400'}`}
+                  className="h-2 w-2 rounded-full bg-amber-400"
                   aria-label="Active"
                 />
               )}
@@ -335,7 +335,7 @@ export default function AdminSettingsPage() {
                     Agency Logo
                   </span>
                   <div className="mt-2.5 flex items-center gap-3">
-                    <div className="grid h-12 w-12 shrink-0 place-content-center rounded-[10px] border border-line bg-[#080F1C] p-1.5">
+                    <div className="grid h-12 w-12 shrink-0 place-content-center rounded-[10px] border border-line bg-canvas-subtle p-1.5">
                       <img
                         src={settings.logo || '/sa-logo.png'}
                         alt="Agency logo"
@@ -354,7 +354,7 @@ export default function AdminSettingsPage() {
                     Browser Favicon
                   </span>
                   <div className="mt-2.5 flex items-center gap-3">
-                    <div className="grid h-12 w-12 shrink-0 place-content-center rounded-[10px] border border-line bg-[#080F1C] p-2">
+                    <div className="grid h-12 w-12 shrink-0 place-content-center rounded-[10px] border border-line bg-canvas-subtle p-2">
                       <img
                         src={settings.favicon || '/sa-logo.png'}
                         alt="Browser favicon"
@@ -404,7 +404,7 @@ export default function AdminSettingsPage() {
                 </span>
                 <div className="mt-2.5 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
-                    <div className="grid h-12 w-12 shrink-0 place-content-center rounded-[10px] border border-line bg-[#080F1C] p-1.5">
+                    <div className="grid h-12 w-12 shrink-0 place-content-center rounded-[10px] border border-line bg-canvas-subtle p-1.5">
                       <img
                         src={settings.logo || '/sa-logo.png'}
                         alt="Agency logo"
@@ -436,7 +436,7 @@ export default function AdminSettingsPage() {
                 </span>
                 <div className="mt-2.5 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
-                    <div className="grid h-12 w-12 shrink-0 place-content-center rounded-[10px] border border-line bg-[#080F1C] p-2">
+                    <div className="grid h-12 w-12 shrink-0 place-content-center rounded-[10px] border border-line bg-canvas-subtle p-2">
                       <img
                         src={settings.favicon || '/sa-logo.png'}
                         alt="Browser favicon"

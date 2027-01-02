@@ -45,6 +45,13 @@ export default function AcceptInvitationPage() {
   const [submitError, setSubmitError] = useState('')
 
   useEffect(() => {
+    document.body.classList.add('admin-shell')
+    return () => {
+      document.body.classList.remove('admin-shell')
+    }
+  }, [])
+
+  useEffect(() => {
     if (!token) return undefined
     let active = true
     fetchInvitationDetails(token)
@@ -111,8 +118,8 @@ export default function AcceptInvitationPage() {
     <>
       <SEO title="Activate Your Account" path="/admin/accept-invitation" noIndex />
 
-      <div className="flex min-h-screen items-center justify-center bg-canvas px-4 py-10 text-foreground sm:py-14">
-        <div className="w-full max-w-[480px] space-y-6 rounded-[16px] border border-line bg-surface p-6 shadow-[0_24px_64px_rgba(0,0,0,0.28)] sm:p-8">
+      <div className="admin-shell flex min-h-screen items-center justify-center bg-canvas px-4 py-10 text-foreground sm:py-14">
+        <div className="w-full max-w-[460px] space-y-6 rounded-[14px] border border-line bg-surface p-6 shadow-[0_24px_64px_rgba(0,0,0,0.4)] sm:p-8 [html[data-theme='light']_&]:shadow-[0_16px_44px_rgba(9,9,11,0.08)]">
           {/* Header Brand */}
           <div className="flex items-center justify-between gap-3">
             <Link to="/" className="inline-flex items-center gap-2.5">

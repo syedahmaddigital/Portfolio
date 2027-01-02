@@ -140,7 +140,7 @@ function UserRowActionMenu({
               left: `${coords.left}px`,
               opacity: coords.ready ? 1 : 0,
             }}
-            className="z-[150] w-[232px] rounded-[12px] border border-line-strong bg-[#0B1424] p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.58)] [html[data-theme='light']_&]:bg-white [html[data-theme='light']_&]:shadow-[0_18px_42px_rgba(16,24,40,0.16)]"
+            className="z-[150] w-[232px] rounded-[11px] border border-line-strong bg-surface p-1.5 shadow-[0_16px_40px_rgba(0,0,0,0.45)] [html[data-theme='light']_&]:shadow-[0_16px_38px_rgba(15,23,42,0.14)]"
           >
             <button type="button" role="menuitem" onClick={() => run(onEdit)} className={itemCls}>
               <span>Edit User</span>
@@ -226,7 +226,7 @@ export function InviteUserModal({ open, busy, onSubmit, onClose }) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="invite-modal-title"
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-[#080F1C]/82 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
       onClick={onClose}
     >
       <form
@@ -921,7 +921,7 @@ export default function UsersAndRolesTab({
             role="dialog"
             aria-modal="true"
             aria-labelledby="edit-user-modal-title"
-            className="fixed inset-0 z-[120] flex items-center justify-center bg-[#080F1C]/82 p-4 backdrop-blur-md"
+            className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
             onClick={() => setEditTarget(null)}
           >
             <form

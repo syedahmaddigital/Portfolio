@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useOutletContext } from 'react-router-dom'
+import { useOutletContext, useSearchParams } from 'react-router-dom'
 import { updateAdminPassword, updateOwnAdminProfile } from '../../api.js'
 import { ROLES, getRoleLabel } from '../../config/rbac.js'
 import { adminSecurityApi } from '../../services/adminCmsApi.js'
@@ -35,7 +35,9 @@ export default function AdminSecurityPage() {
   const { token, setSessionToken, clearSession, refreshData, refreshVersion, notify } =
     useOutletContext()
   const { can } = usePermissions()
-  const [activeTab, setActiveTab] = useState('account')
+  const [searchParams] = useSearchParams()
+  const requestedTab = searchParams.get('tab') || ''
+  const [activeTab, setActiveTab] = useState(() => requestedTab || 'account')
   const [loading, setLoading] = useState(true)
   const [data, setData] = useState(null)
 
@@ -586,18 +588,20 @@ export default function AdminSecurityPage() {
               role="tab"
               aria-selected={active}
               onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-[9px] px-3 text-[12.5px] font-semibold transition-all ${
+              className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-[8px] px-3 text-[13px] font-medium transition-all duration-150 ${
                 active
-                  ? 'bg-brand text-navy shadow-xs'
-                  : 'text-secondary hover:bg-canvas/70 hover:text-foreground'
+                  ? 'bg-[#22D3EE]/[0.12] text-foreground ring-1 ring-[#22D3EE]/30 [html[data-theme="light"]_&]:bg-[#08647C]/[0.10] [html[data-theme="light"]_&]:ring-[#08647C]/25'
+                  : 'text-secondary hover:bg-canvas-subtle hover:text-foreground'
               }`}
             >
-              {tab.icon}
+              <span className={active ? 'text-accent-text' : 'text-secondary'}>{tab.icon}</span>
               <span>{tab.label}</span>
               {typeof tab.count === 'number' && (
                 <span
-                  className={`rounded-md px-1.5 py-0.5 text-[10.5px] font-bold tabular-nums ${
-                    active ? 'bg-navy/15 text-navy' : 'bg-canvas text-secondary'
+                  className={`rounded-[5px] px-1.5 py-0.5 text-[11px] font-medium tabular-nums ${
+                    active
+                      ? 'bg-[#22D3EE]/15 text-accent-text'
+                      : 'bg-canvas-subtle text-secondary'
                   }`}
                 >
                   {tab.count}

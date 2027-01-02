@@ -131,7 +131,7 @@ function ServiceFormModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="service-modal-title"
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-[#080F1C]/80 p-3 backdrop-blur-sm sm:p-5"
+      className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm sm:p-5"
       onClick={onClose}
     >
       <div
@@ -525,7 +525,7 @@ function CategoryFormModal({ open, editing, form, setForm, busy, onSubmit, onClo
       role="dialog"
       aria-modal="true"
       aria-labelledby="cat-modal-title"
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-[#080F1C]/80 p-3 backdrop-blur-sm sm:p-5"
+      className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm sm:p-5"
       onClick={onClose}
     >
       <div

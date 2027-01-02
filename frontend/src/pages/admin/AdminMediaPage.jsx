@@ -385,14 +385,14 @@ export default function AdminMediaPage() {
                   loading="lazy"
                   className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                 />
-                <span className="absolute top-2.5 left-2.5 rounded-md bg-[#080F1C]/80 px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-white backdrop-blur-sm">
+                <span className="absolute top-2.5 left-2.5 rounded-md bg-[#09090B]/80 px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-white backdrop-blur-sm">
                   {(asset.format || 'webp').toUpperCase()}
                 </span>
                 <span
                   className={`absolute top-2.5 right-2.5 rounded-md px-2 py-0.5 text-[10.5px] font-bold backdrop-blur-sm ${
                     asset.inUse
                       ? 'bg-emerald-500/85 text-white'
-                      : 'bg-[#080F1C]/75 text-slate-300'
+                      : 'bg-[#09090B]/75 text-slate-300'
                   }`}
                 >
                   {asset.inUse ? `In Use (${asset.usages.length})` : 'Unused'}
@@ -478,7 +478,7 @@ export default function AdminMediaPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="media-inspect-title"
-            className="fixed inset-0 z-[115] flex items-center justify-center bg-[#080F1C]/82 p-3 backdrop-blur-md sm:p-5"
+            className="fixed inset-0 z-[115] flex items-center justify-center bg-black/75 p-3 backdrop-blur-md sm:p-5"
             onClick={() => setSelectedAsset(null)}
           >
             <div
@@ -601,7 +601,7 @@ export default function AdminMediaPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="media-delete-title"
-            className="fixed inset-0 z-[130] flex items-center justify-center bg-[#080F1C]/82 p-4 backdrop-blur-sm"
+            className="fixed inset-0 z-[130] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
             onClick={() => setDeleteDialog(null)}
           >
             <div

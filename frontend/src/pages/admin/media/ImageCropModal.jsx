@@ -158,7 +158,7 @@ export default function ImageCropModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="crop-modal-title"
-      className="fixed inset-0 z-[125] flex items-center justify-center bg-[#080F1C]/84 p-3 backdrop-blur-md sm:p-5"
+      className="fixed inset-0 z-[125] flex items-center justify-center bg-black/80 p-3 backdrop-blur-md sm:p-5"
       onClick={onCancel}
     >
       <div

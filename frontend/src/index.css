@@ -194,6 +194,87 @@ html[data-theme="light"] .admin-scroll::-webkit-scrollbar-thumb {
   background-color: rgba(100, 116, 139, 0.25);
 }
 
+/* ============================================================================
+   SCOPED ADMIN PANEL SAAS DESIGN SYSTEM (Unified Slate Dark + Crisp Light)
+   Strictly scoped to .admin-shell so the public website remains 100% untouched.
+   ============================================================================ */
+.admin-shell {
+  --theme-canvas: #0B0F17;
+  --theme-canvas-subtle: #182233;
+  --theme-surface: #111827;
+  --theme-foreground: #F3F4F6;
+  --theme-secondary: #9CA3AF;
+  --theme-line: #233044;
+  --theme-line-strong: #32445E;
+  --theme-accent-text: #22D3EE;
+  --admin-sidebar: #0D121C;
+  /* Override Tailwind v4 @theme color tokens directly so every surface & border stays unified */
+  --color-canvas: #0B0F17;
+  --color-canvas-subtle: #182233;
+  --color-surface: #111827;
+  --color-foreground: #F3F4F6;
+  --color-secondary: #9CA3AF;
+  --color-line: #233044;
+  --color-line-strong: #32445E;
+  --color-accent-text: #22D3EE;
+  background-color: #0B0F17;
+  color: #F3F4F6;
+}
+
+html[data-theme="light"] .admin-shell {
+  --theme-canvas: #F8FAFC;
+  --theme-canvas-subtle: #F1F5F9;
+  --theme-surface: #FFFFFF;
+  --theme-foreground: #0F172A;
+  --theme-secondary: #475569;
+  --theme-line: #E2E8F0;
+  --theme-line-strong: #CBD5E1;
+  --theme-accent-text: #08647C;
+  --admin-sidebar: #F1F5F9;
+  --color-canvas: #F8FAFC;
+  --color-canvas-subtle: #F1F5F9;
+  --color-surface: #FFFFFF;
+  --color-foreground: #0F172A;
+  --color-secondary: #475569;
+  --color-line: #E2E8F0;
+  --color-line-strong: #CBD5E1;
+  --color-accent-text: #08647C;
+  background-color: #F8FAFC;
+  color: #0F172A;
+}
+
+.admin-shell h1,
+.admin-shell h2,
+.admin-shell h3,
+.admin-shell h4,
+.admin-shell .font-display {
+  font-family: var(--font-sans);
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+}
+
+.admin-shell .admin-scroll {
+  scrollbar-color: rgba(161, 161, 170, 0.22) transparent;
+}
+
+.admin-shell .admin-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(161, 161, 170, 0.22);
+}
+
+.admin-shell .admin-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(34, 211, 238, 0.45);
+}
+
+@keyframes adminToastIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

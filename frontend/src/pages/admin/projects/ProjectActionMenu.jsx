@@ -199,7 +199,7 @@ export default function ProjectActionMenu({
               left: `${coords.left}px`,
               opacity: coords.ready ? 1 : 0,
             }}
-            className="z-[150] w-[238px] rounded-[12px] border border-line-strong bg-[#0B1424] p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.58)] ring-1 ring-white/[0.04] transition-opacity duration-100 [html[data-theme='light']_&]:bg-white [html[data-theme='light']_&]:shadow-[0_18px_42px_rgba(16,24,40,0.16)] [html[data-theme='light']_&]:ring-black/[0.04]"
+            className="z-[150] w-[238px] rounded-[11px] border border-line-strong bg-surface p-1.5 shadow-[0_16px_40px_rgba(0,0,0,0.45)] ring-1 ring-white/[0.04] transition-opacity duration-100 [html[data-theme='light']_&]:shadow-[0_16px_38px_rgba(15,23,42,0.14)] [html[data-theme='light']_&]:ring-black/[0.04]"
           >
             {/* Primary Actions */}
             <a

@@ -52,7 +52,26 @@ export const BLOG_CATEGORIES = [
 ]
 
 export const adminInputCls =
-  'h-[44px] w-full rounded-[10px] border border-line-strong bg-canvas px-3.5 text-[15px] text-foreground outline-none transition-[border-color,box-shadow] placeholder:text-secondary/70 focus:border-brand focus:shadow-[0_0_0_3px_rgba(34,211,238,0.16)]'
+  'h-[40px] w-full rounded-[8px] border border-line-strong bg-canvas px-3 text-[14px] text-foreground outline-none transition-[border-color,box-shadow,background-color] duration-150 placeholder:text-secondary/65 hover:border-line-strong focus:border-brand focus:shadow-[0_0_0_3px_rgba(34,211,238,0.14)]'
+
+export function formatRelativeTime(iso) {
+  if (!iso) return '—'
+  try {
+    const ts = new Date(iso).getTime()
+    if (Number.isNaN(ts)) return '—'
+    const diffSec = Math.floor((Date.now() - ts) / 1000)
+    if (diffSec < 45) return 'Just now'
+    const diffMin = Math.floor(diffSec / 60)
+    if (diffMin < 60) return `${diffMin}m ago`
+    const diffHr = Math.floor(diffMin / 60)
+    if (diffHr < 24) return `${diffHr}h ago`
+    const diffDay = Math.floor(diffHr / 24)
+    if (diffDay < 7) return `${diffDay}d ago`
+    return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  } catch {
+    return '—'
+  }
+}
 
 export function formatAdminDate(iso) {
   if (!iso) return '—'

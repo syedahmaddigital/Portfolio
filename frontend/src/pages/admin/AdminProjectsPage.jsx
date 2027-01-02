@@ -1317,7 +1317,7 @@ export default function AdminProjectsPage() {
                           No desktop screenshot
                         </div>
                       )}
-                      <label className="absolute left-2.5 top-2.5 grid h-7 w-7 cursor-pointer place-content-center rounded-[7px] bg-[#080F1C]/80 backdrop-blur-sm">
+                      <label className="absolute left-2.5 top-2.5 grid h-7 w-7 cursor-pointer place-content-center rounded-[7px] bg-[#09090B]/80 backdrop-blur-sm">
                         <input
                           type="checkbox"
                           aria-label={`Select ${proj.title}`}
@@ -1329,7 +1329,7 @@ export default function AdminProjectsPage() {
                       {canReorder && (
                         <span
                           title="Drag to reorder"
-                          className="absolute right-2.5 top-2.5 grid h-7 w-7 cursor-grab place-content-center rounded-[7px] bg-[#080F1C]/80 text-white backdrop-blur-sm"
+                          className="absolute right-2.5 top-2.5 grid h-7 w-7 cursor-grab place-content-center rounded-[7px] bg-[#09090B]/80 text-white backdrop-blur-sm"
                         >
                           <GripIcon />
                         </span>

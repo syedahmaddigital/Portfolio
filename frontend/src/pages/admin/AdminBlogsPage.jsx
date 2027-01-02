@@ -429,7 +429,7 @@ export default function AdminBlogsPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="blog-editor-title"
-            className="fixed inset-0 z-[110] flex items-center justify-center bg-[#080F1C]/80 p-3 backdrop-blur-md sm:p-5"
+            className="fixed inset-0 z-[110] flex items-center justify-center bg-black/75 p-3 backdrop-blur-md sm:p-5"
             onClick={closeEditor}
           >
             <form
@@ -830,7 +830,7 @@ export default function AdminBlogsPage() {
           <div
             role="dialog"
             aria-modal="true"
-            className="fixed inset-0 z-[120] flex items-center justify-center bg-[#080F1C]/80 p-4 backdrop-blur-sm"
+            className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
             onClick={() => setConfirmDelete(null)}
           >
             <div
