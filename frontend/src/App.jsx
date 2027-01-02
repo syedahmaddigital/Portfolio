@@ -86,6 +86,7 @@ function writeCachedSiteConfig(cfg) {
 
 // Prefetch site config immediately at module load (before React mounts) so Maintenance Mode
 // is known right away instead of popping up mid-scroll after the homepage renders.
+let initialSiteConfigConsumed = false
 const initialSiteConfigPromise =
   typeof window !== 'undefined' && !window.location.pathname.startsWith('/admin')
     ? Promise.race([
@@ -150,6 +151,32 @@ export default function App() {
 
   const isAdminRoute = pathname.startsWith('/admin')
 
+  // Always keep siteConfig state in sync with admin saves (even while currently on /admin/*)
+  useEffect(() => {
+    const onSiteConfigSync = (e) => {
+      const nextCfg = e?.detail || readCachedSiteConfig()
+      if (nextCfg) {
+        setSiteConfig(nextCfg)
+        setSiteConfigChecked(true)
+      }
+    }
+    const onStorageSync = (e) => {
+      if (e.key === SITE_CONFIG_CACHE_KEY || e.key === 'sa-site-config-sync') {
+        const nextCfg = readCachedSiteConfig()
+        if (nextCfg) {
+          setSiteConfig(nextCfg)
+          setSiteConfigChecked(true)
+        }
+      }
+    }
+    window.addEventListener('sa-site-config-sync', onSiteConfigSync)
+    window.addEventListener('storage', onStorageSync)
+    return () => {
+      window.removeEventListener('sa-site-config-sync', onSiteConfigSync)
+      window.removeEventListener('storage', onStorageSync)
+    }
+  }, [])
+
   // Sync live published projects & team on load, navigation, tab focus, and admin updates
   useEffect(() => {
     if (isAdminRoute) return undefined
@@ -194,17 +221,23 @@ export default function App() {
       })
     }
 
-    // Consume module-level prefetched siteConfig first so initial boot resolves as fast as possible
-    initialSiteConfigPromise.then((cfg) => {
-      if (!alive) return
-      if (cfg) {
-        setSiteConfig(cfg)
-        writeCachedSiteConfig(cfg)
-        setSiteConfigChecked(true)
-      } else {
-        syncLiveSiteConfig()
-      }
-    })
+    // Use module-level prefetched config ONLY on the very first mount; on every subsequent
+    // route navigation (such as leaving /admin/settings), always fetch fresh live config.
+    if (!initialSiteConfigConsumed) {
+      initialSiteConfigConsumed = true
+      initialSiteConfigPromise.then((cfg) => {
+        if (!alive) return
+        if (cfg) {
+          setSiteConfig(cfg)
+          writeCachedSiteConfig(cfg)
+          setSiteConfigChecked(true)
+        } else {
+          syncLiveSiteConfig()
+        }
+      })
+    } else {
+      syncLiveSiteConfig()
+    }
 
     syncLiveProjects()
     syncLiveTeam()

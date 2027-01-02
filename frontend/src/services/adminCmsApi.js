@@ -48,6 +48,7 @@ export const adminSiteConfigApi = {
     if (typeof window !== 'undefined' && res?.config) {
       try {
         window.localStorage.setItem('sa-site-config-cache', JSON.stringify(res.config))
+        window.dispatchEvent(new CustomEvent('sa-site-config-sync', { detail: res.config }))
       } catch {
         // ignore storage errors
       }
@@ -179,12 +180,12 @@ export const adminSecurityApi = {
   },
 }
 
-export function broadcastSiteSync(key) {
+export function broadcastSiteSync(key, detail = null) {
   if (typeof window === 'undefined') return
   try {
     const stamp = String(Date.now())
     window.localStorage.setItem(key, stamp)
-    window.dispatchEvent(new CustomEvent(key))
+    window.dispatchEvent(new CustomEvent(key, { detail }))
   } catch {
     // ignore storage errors
   }

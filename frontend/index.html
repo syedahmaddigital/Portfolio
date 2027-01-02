@@ -190,8 +190,10 @@
     })();
   </script>
   <style>
-    .sa-boot{min-height:100vh;display:flex;align-items:center;justify-content:center;background:#080F1C}
-    html[data-theme="light"] .sa-boot{background:#FFFFFF}
+    html,body{margin:0;padding:0;width:100%;background:#080F1C}
+    html[data-theme="light"],html[data-theme="light"] body{background:#F7F8FA}
+    .sa-boot{min-height:100vh;min-height:100dvh;width:100%;display:flex;align-items:center;justify-content:center;background:#080F1C}
+    html[data-theme="light"] .sa-boot{background:#F7F8FA}
   </style>
 </head>
 

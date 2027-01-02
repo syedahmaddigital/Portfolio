@@ -173,7 +173,7 @@ export async function fetchPublicServiceBySlug(slug) {
 
 export async function fetchSiteConfig() {
   try {
-    const res = await fetch(`${API}/api/site-config`, {
+    const res = await fetch(`${API}/api/site-config?t=${Date.now()}`, {
       cache: 'no-store',
       headers: { Accept: 'application/json' },
     })
