@@ -142,7 +142,7 @@ export async function updateAdminSiteConfig(req, res, next) {
     if ((body.settings || body.legal) && !hasPermission(role, PERMISSIONS.SETTINGS_WRITE)) {
       return res.status(403).json({
         ok: false,
-        error: 'Access denied. Only Super Admin can modify website settings, maintenance mode, or legal pages.',
+        error: 'Access denied. Only Super Admin or Co-Founder can modify website settings, maintenance mode, or legal pages.',
       })
     }
 

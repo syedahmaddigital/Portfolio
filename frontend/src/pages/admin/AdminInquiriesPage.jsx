@@ -5,6 +5,7 @@ import {
   deleteAdminInquiry,
   patchAdminInquiry,
 } from '../../api.js'
+import { PERMISSIONS } from '../../config/rbac.js'
 import { brand } from '../../data.js'
 import {
   WORD_LIMITS,
@@ -228,6 +229,7 @@ function CheckIcon({ className = 'h-3.5 w-3.5' }) {
 function InquiryDetailPanel({
   inquiry,
   token,
+  canDelete,
   refreshData,
   notify,
   onRequestDelete,
@@ -662,14 +664,16 @@ function InquiryDetailPanel({
                       {note.author} · {formatAdminDate(note.createdAt)}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    aria-label="Delete note"
-                    onClick={() => handleDeleteNote(note.id)}
-                    className="shrink-0 text-[11.5px] font-medium text-secondary hover:text-rose-400"
-                  >
-                    Remove
-                  </button>
+                  {canDelete && (
+                    <button
+                      type="button"
+                      aria-label="Delete note"
+                      onClick={() => handleDeleteNote(note.id)}
+                      className="shrink-0 text-[11.5px] font-medium text-secondary hover:text-rose-400"
+                    >
+                      Remove
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
@@ -699,13 +703,15 @@ function InquiryDetailPanel({
             {inquiry.isSpam ? 'Restore (Not Spam)' : 'Mark as Spam'}
           </button>
 
-          <button
-            type="button"
-            onClick={() => onRequestDelete(inquiry)}
-            className="min-h-[36px] rounded-[8px] border border-rose-400/35 px-3 text-[12.5px] font-semibold text-rose-400 transition-colors hover:bg-rose-500/10 [html[data-theme='light']_&]:text-rose-700"
-          >
-            Delete Inquiry
-          </button>
+          {canDelete && (
+            <button
+              type="button"
+              onClick={() => onRequestDelete(inquiry)}
+              className="min-h-[36px] rounded-[8px] border border-rose-400/35 px-3 text-[12.5px] font-semibold text-rose-400 transition-colors hover:bg-rose-500/10 [html[data-theme='light']_&]:text-rose-700"
+            >
+              Delete Inquiry
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -713,7 +719,8 @@ function InquiryDetailPanel({
 }
 
 export default function AdminInquiriesPage() {
-  const { token, overview, refreshData, notify } = useOutletContext()
+  const { token, can, overview, refreshData, notify } = useOutletContext()
+  const canDeleteInquiries = typeof can === 'function' ? can(PERMISSIONS.INQUIRIES_DELETE) : true
   const [searchParams, setSearchParams] = useSearchParams()
 
   const rawParamStatus = (searchParams.get('status') || 'all').toLowerCase()
@@ -892,7 +899,7 @@ export default function AdminInquiriesPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {counts.spam > 0 && (
+          {canDeleteInquiries && counts.spam > 0 && (
             <button
               type="button"
               onClick={requestClearSpam}
@@ -1152,6 +1159,7 @@ export default function AdminInquiriesPage() {
                 key={selected.id}
                 inquiry={selected}
                 token={token}
+                canDelete={canDeleteInquiries}
                 refreshData={refreshData}
                 notify={notify}
                 onRequestDelete={requestDeleteInquiry}

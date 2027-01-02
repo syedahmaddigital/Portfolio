@@ -314,6 +314,15 @@ export async function updateAdminPassword(token, payload) {
   return parseJsonResponse(res, 'Could not update password.')
 }
 
+export async function updateOwnAdminProfile(token, payload) {
+  const res = await fetch(`${API}/api/auth/profile`, {
+    method: 'PATCH',
+    headers: authHeaders(token, true),
+    body: JSON.stringify(payload),
+  })
+  return parseJsonResponse(res, 'Could not update profile.')
+}
+
 export async function fetchAdminOverview(token) {
   const res = await fetch(`${API}/api/admin/overview`, {
     cache: 'no-store',

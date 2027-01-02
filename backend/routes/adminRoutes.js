@@ -49,9 +49,11 @@ import {
   getSecurityOverview,
   logoutAllDevices,
   revokeAdminUserSessions,
+  runDatabaseHealthCheck,
   setupAdmin2FA,
   updateAdminUser,
   updateGlobalSecuritySettings,
+  updateTeamMemberBasicProfile,
 } from '../controllers/securityController.js'
 import {
   getAdminSiteConfig,
@@ -111,7 +113,7 @@ router.post(
 )
 router.post(
   '/projects/reorder',
-  requirePermission(PERMISSIONS.PROJECTS_PUBLISH),
+  requirePermission(PERMISSIONS.PROJECTS_REORDER),
   reorderAdminProjects,
 )
 router.post(
@@ -187,6 +189,21 @@ router.post('/security/2fa/setup', requirePermission(PERMISSIONS.SECURITY_SELF),
 router.post('/security/2fa/enable', requirePermission(PERMISSIONS.SECURITY_SELF), enableAdmin2FA)
 router.post('/security/2fa/disable', requirePermission(PERMISSIONS.SECURITY_SELF), disableAdmin2FA)
 router.post('/security/logout-all', requirePermission(PERMISSIONS.SECURITY_SELF), logoutAllDevices)
+
+// Approved non-destructive DB health check (SUPER_ADMIN & CO_FOUNDER)
+router.get(
+  '/security/db-health',
+  requirePermission(PERMISSIONS.DB_HEALTH_CHECK),
+  runDatabaseHealthCheck,
+)
+
+// Basic Team Member profile editing (CO_FOUNDER & SUPER_ADMIN; strictly TEAM_MEMBER targets only)
+router.patch(
+  '/security/users/:id/profile',
+  requirePermission(PERMISSIONS.USERS_EDIT_TEAM_MEMBER_PROFILE),
+  protectSuperAdminTarget,
+  updateTeamMemberBasicProfile,
+)
 
 // SUPER_ADMIN ONLY governance endpoints
 router.put(

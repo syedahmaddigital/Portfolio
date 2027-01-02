@@ -225,7 +225,7 @@ async function buildMonthlyInquiries(monthsBack = 6) {
   return series
 }
 
-export async function getAdminOverview(_req, res, next) {
+export async function getAdminOverview(req, res, next) {
   try {
     const dbInfo = getDbInfo()
     if (!dbInfo.connected) {
@@ -234,6 +234,17 @@ export async function getAdminOverview(_req, res, next) {
         error: 'Database is currently offline.',
       })
     }
+
+    const canViewAllAudit = hasPermission(req.admin?.role, PERMISSIONS.SECURITY_AUDIT_LOGS)
+    const canViewDbStatus = hasPermission(req.admin?.role, PERMISSIONS.DB_STATUS)
+    const activityFilter = canViewAllAudit
+      ? {}
+      : {
+          $or: [
+            { actor: req.admin?.fullName || req.admin?.name || '' },
+            { actor: req.admin?.email || '' },
+          ],
+        }
 
     const [
       messages,
@@ -270,15 +281,15 @@ export async function getAdminOverview(_req, res, next) {
       BlogPost.find().sort({ updatedAt: -1 }).lean(),
       BlogPost.countDocuments(),
       BlogPost.countDocuments({ status: 'published' }),
-      ActivityLog.find().sort({ createdAt: -1 }).limit(12).lean(),
+      ActivityLog.find(activityFilter).sort({ createdAt: -1 }).limit(12).lean(),
       buildMonthlyInquiries(6),
     ])
 
     return res.json({
       ok: true,
       system: {
-        db: dbInfo.state,
-        database: dbInfo.database,
+        db: canViewDbStatus ? dbInfo.state : 'restricted',
+        database: canViewDbStatus ? dbInfo.database : null,
         cloudinary: isCloudinaryConfigured() ? 'configured' : 'not_configured',
       },
       stats: {
@@ -367,6 +378,12 @@ export async function updateAdminMessageStatus(req, res, next) {
     }
 
     if (body.deleteNoteId !== undefined && mongoose.isValidObjectId(body.deleteNoteId)) {
+      if (!hasPermission(req.admin?.role, PERMISSIONS.INQUIRIES_DELETE)) {
+        return res.status(403).json({
+          ok: false,
+          error: 'Only Super Admin can permanently delete inquiry notes.',
+        })
+      }
       pullUpdate.notesHistory = { _id: body.deleteNoteId }
     }
 

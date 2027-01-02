@@ -1,4 +1,5 @@
-import { isDbConnected } from '../config/db.js'
+import mongoose from 'mongoose'
+import { getDbInfo, isDbConnected } from '../config/db.js'
 import { env } from '../config/env.js'
 import {
   ACCOUNT_STATUSES,
@@ -6,9 +7,9 @@ import {
   ROLES,
   hasPermission,
   isValidAccountStatus,
-  normalizeRoleStrict,
 } from '../config/rbac.js'
 import { isProtectedSuperAdminDoc, resolveVerifiedRole } from '../middleware/authMiddleware.js'
+import ActivityLog from '../models/ActivityLog.js'
 import Admin from '../models/Admin.js'
 import BlogPost from '../models/BlogPost.js'
 import LoginHistory from '../models/LoginHistory.js'
@@ -77,6 +78,25 @@ function serializeDirectoryUser(a, inviterMap) {
   }
 }
 
+function serializeLimitedDirectoryUser(a) {
+  const role = resolveVerifiedRole(a) || ROLES.TEAM_MEMBER
+  const fullName = a.fullName || a.name || 'Dashboard User'
+  const accountStatus =
+    a.accountStatus ||
+    (a.active === false ? ACCOUNT_STATUSES.DISABLED : ACCOUNT_STATUSES.ACTIVE)
+
+  return {
+    id: String(a._id),
+    fullName,
+    name: fullName,
+    role,
+    accountStatus,
+    profileImage: a.profileImage || '',
+    isProtectedSuperAdmin: isProtectedSuperAdminDoc(a),
+    limited: true,
+  }
+}
+
 export async function getSecurityOverview(req, res, next) {
   try {
     if (!isDbConnected()) {
@@ -84,15 +104,38 @@ export async function getSecurityOverview(req, res, next) {
     }
 
     const role = req.admin.role
-    const canReadUsers = hasPermission(role, PERMISSIONS.USERS_READ)
-    const canReadAudit = hasPermission(role, PERMISSIONS.SECURITY_AUDIT_LOGS)
+    const canReadUsersFull = hasPermission(role, PERMISSIONS.USERS_READ)
+    const canReadUsersLimited = hasPermission(role, PERMISSIONS.USERS_READ_LIMITED)
+    const canReadAllAudit = hasPermission(role, PERMISSIONS.SECURITY_AUDIT_LOGS)
+    const canReadOwnHistory = hasPermission(role, PERMISSIONS.SECURITY_OWN_HISTORY)
     const canManageGlobal = hasPermission(role, PERMISSIONS.SECURITY_MANAGE_GLOBAL)
+    const canViewDbStatus = hasPermission(role, PERMISSIONS.DB_STATUS)
     const canExportBackups = hasPermission(role, PERMISSIONS.BACKUPS_EXPORT)
 
-    const [currentAdminDoc, admins, history, siteConfigDoc, counts] = await Promise.all([
+    const loginHistoryQuery = canReadAllAudit
+      ? {}
+      : { $or: [{ adminId: req.admin.id }, { email: req.admin.email }] }
+
+    const activityLogQuery = canReadAllAudit
+      ? {}
+      : {
+          $or: [
+            { actor: req.admin.fullName || req.admin.name || '' },
+            { actor: req.admin.email || '' },
+          ],
+        }
+
+    const [currentAdminDoc, admins, history, activities, siteConfigDoc, counts] = await Promise.all([
       Admin.findById(req.admin.id).lean(),
-      canReadUsers ? Admin.find().sort({ createdAt: 1 }).lean() : Promise.resolve([]),
-      canReadAudit ? LoginHistory.find().sort({ createdAt: -1 }).limit(30).lean() : Promise.resolve([]),
+      canReadUsersFull || canReadUsersLimited
+        ? Admin.find().sort({ createdAt: 1 }).lean()
+        : Promise.resolve([]),
+      canReadAllAudit || canReadOwnHistory
+        ? LoginHistory.find(loginHistoryQuery).sort({ createdAt: -1 }).limit(30).lean()
+        : Promise.resolve([]),
+      canReadAllAudit || canReadOwnHistory
+        ? ActivityLog.find(activityLogQuery).sort({ createdAt: -1 }).limit(25).lean()
+        : Promise.resolve([]),
       canManageGlobal ? SiteConfig.findOne({ key: 'main' }).select('security').lean() : Promise.resolve(null),
       canExportBackups
         ? Promise.all([
@@ -112,18 +155,41 @@ export async function getSecurityOverview(req, res, next) {
       inviterMap.set(String(a._id), a.fullName || a.name || a.email)
     })
 
+    const dbInfo = canViewDbStatus ? getDbInfo() : null
+
     return res.json({
       ok: true,
       currentAdmin: currentAdminDoc ? serializeSessionAdmin(currentAdminDoc) : null,
-      admins: admins.map((a) => serializeDirectoryUser(a, inviterMap)),
+      directoryScope: canReadUsersFull ? 'full' : canReadUsersLimited ? 'limited' : 'none',
+      auditScope: canReadAllAudit ? 'all' : canReadOwnHistory ? 'own' : 'none',
+      admins: canReadUsersFull
+        ? admins.map((a) => serializeDirectoryUser(a, inviterMap))
+        : canReadUsersLimited
+          ? admins.map(serializeLimitedDirectoryUser)
+          : [],
       loginHistory: history.map((h) => ({
         id: String(h._id),
         email: h.email,
         status: h.status,
-        ip: h.ip || '',
+        ...(canReadAllAudit ? { ip: h.ip || '' } : {}),
         deviceLabel: h.deviceLabel || 'Web Browser',
         createdAt: h.createdAt,
       })),
+      activityLogs: activities.map((a) => ({
+        id: String(a._id),
+        action: a.action,
+        detail: a.detail || '',
+        category: a.category || 'general',
+        actor: a.actor || 'System',
+        createdAt: a.createdAt,
+      })),
+      dbStatus: dbInfo
+        ? {
+            connected: dbInfo.connected,
+            state: dbInfo.state,
+            database: dbInfo.database,
+          }
+        : null,
       securitySettings: canManageGlobal
         ? { ...DEFAULT_SECURITY_SETTINGS, ...(siteConfigDoc?.security || {}) }
         : null,
@@ -595,6 +661,153 @@ export async function updateGlobalSecuritySettings(req, res, next) {
     })
 
     return res.json({ ok: true, securitySettings: nextSecurity })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+// CO_FOUNDER & SUPER_ADMIN (+ protectSuperAdminTarget):
+// Edit ONLY basic profile info (fullName, profileImage) on TEAM_MEMBER accounts.
+// Strictly rejects modifying SUPER_ADMIN, CO_FOUNDER, or any sensitive auth/role field.
+export async function updateTeamMemberBasicProfile(req, res, next) {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
+    }
+
+    const { id } = req.params
+    const target = await Admin.findById(id)
+    if (!target) {
+      return res.status(404).json({ ok: false, error: 'Dashboard user not found.' })
+    }
+
+    if (isProtectedSuperAdminDoc(target)) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Super Admin account information cannot be modified by other users.',
+      })
+    }
+
+    const targetRole = resolveVerifiedRole(target)
+    if (targetRole !== ROLES.TEAM_MEMBER) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Co-Founders may only edit basic profile information of Team Member accounts.',
+      })
+    }
+
+    const forbidden = [
+      'role',
+      'email',
+      'password',
+      'passwordHash',
+      'accountStatus',
+      'active',
+      'sessionVersion',
+      'tokenVersion',
+      'twoFactorEnabled',
+      'twoFactorSecret',
+      'isVerifiedOwner',
+    ]
+    if (forbidden.some((k) => req.body?.[k] !== undefined)) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Only basic profile fields (fullName, profileImage) can be edited via this endpoint.',
+      })
+    }
+
+    if (req.body?.fullName !== undefined) {
+      const nextName = String(req.body.fullName).trim().slice(0, 100)
+      if (nextName.length < 2) {
+        return res.status(400).json({ ok: false, error: 'Full name must be at least 2 characters.' })
+      }
+      target.fullName = nextName
+      target.name = nextName
+    }
+
+    if (req.body?.profileImage !== undefined) {
+      target.profileImage = String(req.body.profileImage).trim().slice(0, 500)
+    }
+
+    await target.save()
+
+    await recordActivity({
+      action: 'Team Member basic profile updated',
+      detail: `${target.fullName} (${target.email})`,
+      category: 'auth',
+      actor: req.admin.fullName,
+    })
+
+    return res.json({
+      ok: true,
+      user: serializeDirectoryUser(target.toObject(), new Map()),
+    })
+  } catch (err) {
+    return next(err)
+  }
+}
+
+// SUPER_ADMIN & CO_FOUNDER: Approved strictly non-destructive read-only database health check.
+// Never exposes credentials, URIs, or executes destructive/arbitrary commands.
+export async function runDatabaseHealthCheck(req, res, next) {
+  try {
+    const dbInfo = getDbInfo()
+    if (!dbInfo.connected || !mongoose.connection.db) {
+      return res.status(503).json({
+        ok: false,
+        health: {
+          connected: false,
+          state: 'offline',
+          checkedAt: new Date().toISOString(),
+        },
+        error: 'Database is currently offline.',
+      })
+    }
+
+    const startedAt = Date.now()
+    await mongoose.connection.db.admin().ping()
+    const latencyMs = Math.max(1, Date.now() - startedAt)
+
+    const [projects, servicesPublished, servicesHidden, categories, team, blogs, inquiries, media] =
+      await Promise.all([
+        Project.countDocuments(),
+        ServiceItem.countDocuments({ published: { $ne: false } }),
+        ServiceItem.countDocuments({ published: false }),
+        ServiceCategory.countDocuments(),
+        TeamMember.countDocuments(),
+        BlogPost.countDocuments(),
+        Message.countDocuments(),
+        MediaAsset.countDocuments(),
+      ])
+
+    await recordActivity({
+      action: 'Database health check performed',
+      detail: `Healthy (${latencyMs} ms)`,
+      category: 'auth',
+      actor: req.admin.fullName,
+    })
+
+    return res.json({
+      ok: true,
+      health: {
+        status: 'healthy',
+        connected: true,
+        state: 'connected',
+        database: dbInfo.database,
+        latencyMs,
+        checkedAt: new Date().toISOString(),
+        collections: {
+          projects,
+          serviceCategories: categories,
+          servicesPublished,
+          servicesHidden,
+          teamMembers: team,
+          blogs,
+          inquiries,
+          mediaAssets: media,
+        },
+      },
+    })
   } catch (err) {
     return next(err)
   }

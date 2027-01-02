@@ -106,7 +106,7 @@ export default function AdminSettingsPage() {
 
   const handleToggleMaintenance = async () => {
     if (!canEditSettings) {
-      notify('error', 'Only Super Admin can change maintenance mode.')
+      notify('error', 'Only Super Admin or Co-Founder can change maintenance mode.')
       return
     }
     if (!token || !settings || saving) return
@@ -136,7 +136,7 @@ export default function AdminSettingsPage() {
   const handleSave = async (e) => {
     e?.preventDefault?.()
     if (!canEditSettings) {
-      notify('error', 'Only Super Admin can modify website settings or legal pages.')
+      notify('error', 'Only Super Admin or Co-Founder can modify website settings or legal pages.')
       return
     }
     if (!token || !settings || saving) return
@@ -265,7 +265,7 @@ export default function AdminSettingsPage() {
         </div>
         {!canEditSettings && (
           <div className="mt-4 rounded-[10px] border border-amber-400/35 bg-amber-500/10 px-3.5 py-2.5 text-[12.5px] text-amber-300 [html[data-theme='light']_&]:text-amber-800">
-            Read-only view — only <strong>Super Admin</strong> can update website settings, maintenance mode, or legal pages.
+            Read-only mode — Team Members can view Website Settings, while <strong>Super Admin</strong> and <strong>Co-Founder</strong> can update Brand, Social Links, Maintenance Mode, and Legal Pages.
           </div>
         )}
       </section>
@@ -602,7 +602,7 @@ export default function AdminSettingsPage() {
                 role="switch"
                 aria-checked={Boolean(settings.maintenanceMode)}
                 aria-label="Toggle public maintenance mode"
-                disabled={saving}
+                disabled={saving || !canEditSettings}
                 onClick={handleToggleMaintenance}
                 className={`relative inline-flex h-7 w-13 shrink-0 items-center rounded-full border transition-colors disabled:opacity-55 ${
                   settings.maintenanceMode ? 'border-amber-400 bg-amber-400' : 'border-line-strong bg-surface'

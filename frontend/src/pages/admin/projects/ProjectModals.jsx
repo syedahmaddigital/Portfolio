@@ -388,6 +388,9 @@ export function ProjectFormModal({
   onUploadGallery,
   onSubmit,
   onClose,
+  canArchive = true,
+  canFeature = true,
+  canReorder = true,
 }) {
   const [activeTab, setActiveTab] = useState('core')
   const [techInput, setTechInput] = useState('')
@@ -1158,42 +1161,50 @@ export function ProjectFormModal({
                     >
                       <option value="draft">Draft (Hidden from public)</option>
                       <option value="published">Published (Live)</option>
-                      <option value="archived">Archived</option>
+                      {(canArchive || form.status === 'archived') && (
+                        <option value="archived">Archived</option>
+                      )}
                     </select>
                   </div>
 
-                  <div>
-                    <label htmlFor="pf-order" className="mb-1 block text-[13px] font-medium text-foreground">
-                      Display Order
-                    </label>
-                    <input
-                      id="pf-order"
-                      type="number"
-                      value={form.order}
-                      onChange={(e) => setForm((f) => ({ ...f, order: e.target.value }))}
-                      className={adminInputCls}
-                    />
-                  </div>
+                  {canReorder && (
+                    <div>
+                      <label htmlFor="pf-order" className="mb-1 block text-[13px] font-medium text-foreground">
+                        Display Order
+                      </label>
+                      <input
+                        id="pf-order"
+                        type="number"
+                        value={form.order}
+                        onChange={(e) => setForm((f) => ({ ...f, order: e.target.value }))}
+                        className={adminInputCls}
+                      />
+                    </div>
+                  )}
 
-                  <label className="flex cursor-pointer items-center justify-between gap-3 rounded-[9px] border border-line bg-canvas px-3.5 py-2.5 text-[13.5px] font-medium text-foreground">
-                    <span>Show on Homepage</span>
-                    <input
-                      type="checkbox"
-                      checked={form.featured}
-                      onChange={(e) => setForm((f) => ({ ...f, featured: e.target.checked }))}
-                      className="h-4 w-4 accent-[#22D3EE]"
-                    />
-                  </label>
+                  {canFeature && (
+                    <>
+                      <label className="flex cursor-pointer items-center justify-between gap-3 rounded-[9px] border border-line bg-canvas px-3.5 py-2.5 text-[13.5px] font-medium text-foreground">
+                        <span>Show on Homepage</span>
+                        <input
+                          type="checkbox"
+                          checked={form.featured}
+                          onChange={(e) => setForm((f) => ({ ...f, featured: e.target.checked }))}
+                          className="h-4 w-4 accent-[#22D3EE]"
+                        />
+                      </label>
 
-                  <label className="flex cursor-pointer items-center justify-between gap-3 rounded-[9px] border border-line bg-canvas px-3.5 py-2.5 text-[13.5px] font-medium text-foreground">
-                    <span>Show in Hero Slider</span>
-                    <input
-                      type="checkbox"
-                      checked={form.showInHeroSlider}
-                      onChange={(e) => setForm((f) => ({ ...f, showInHeroSlider: e.target.checked }))}
-                      className="h-4 w-4 accent-[#22D3EE]"
-                    />
-                  </label>
+                      <label className="flex cursor-pointer items-center justify-between gap-3 rounded-[9px] border border-line bg-canvas px-3.5 py-2.5 text-[13.5px] font-medium text-foreground">
+                        <span>Show in Hero Slider</span>
+                        <input
+                          type="checkbox"
+                          checked={form.showInHeroSlider}
+                          onChange={(e) => setForm((f) => ({ ...f, showInHeroSlider: e.target.checked }))}
+                          className="h-4 w-4 accent-[#22D3EE]"
+                        />
+                      </label>
+                    </>
+                  )}
                 </div>
               </div>
             )}

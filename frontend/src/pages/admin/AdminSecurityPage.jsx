@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useOutletContext } from 'react-router-dom'
-import { updateAdminPassword } from '../../api.js'
+import { updateAdminPassword, updateOwnAdminProfile } from '../../api.js'
 import {
   ACCOUNT_STATUSES,
   ACCOUNT_STATUS_LIST,
@@ -144,6 +144,10 @@ export default function AdminSecurityPage() {
   const [loading, setLoading] = useState(true)
   const [data, setData] = useState(null)
 
+  // Own Account Profile (All 3 roles via My Account)
+  const [profileForm, setProfileForm] = useState({ fullName: '', profileImage: '' })
+  const [profileBusy, setProfileBusy] = useState(false)
+
   // Change Password
   const [pwdForm, setPwdForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' })
   const [pwdBusy, setPwdBusy] = useState(false)
@@ -179,7 +183,17 @@ export default function AdminSecurityPage() {
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deletingUser, setDeletingUser] = useState(false)
 
+  // Edit Basic Team Member Profile (CO_FOUNDER & SUPER_ADMIN on TEAM_MEMBER rows)
+  const [editProfileTarget, setEditProfileTarget] = useState(null)
+  const [editProfileForm, setEditProfileForm] = useState({ fullName: '', profileImage: '' })
+  const [editProfileBusy, setEditProfileBusy] = useState(false)
+
+  // Non-destructive Database Health Check (SUPER_ADMIN & CO_FOUNDER)
+  const [healthResult, setHealthResult] = useState(null)
+  const [healthBusy, setHealthBusy] = useState(false)
+
   useModalLock(inviteOpen, () => setInviteOpen(false))
+  useModalLock(Boolean(editProfileTarget), () => setEditProfileTarget(null))
 
   // Global Security & Invitation Settings (SUPER_ADMIN only)
   const [secSettings, setSecSettings] = useState(null)
@@ -193,6 +207,12 @@ export default function AdminSecurityPage() {
     try {
       const res = await adminSecurityApi.getOverview(token)
       setData(res)
+      if (res.currentAdmin) {
+        setProfileForm({
+          fullName: res.currentAdmin.fullName || '',
+          profileImage: res.currentAdmin.profileImage || '',
+        })
+      }
       if (res.securitySettings) setSecSettings(res.securitySettings)
     } catch (err) {
       notify('error', err.message || 'Could not load security center.')
@@ -209,6 +229,12 @@ export default function AdminSecurityPage() {
       .then((res) => {
         if (!active) return
         setData(res)
+        if (res.currentAdmin) {
+          setProfileForm({
+            fullName: res.currentAdmin.fullName || '',
+            profileImage: res.currentAdmin.profileImage || '',
+          })
+        }
         if (res.securitySettings) setSecSettings(res.securitySettings)
       })
       .catch((err) => {
@@ -221,6 +247,73 @@ export default function AdminSecurityPage() {
       active = false
     }
   }, [token, notify])
+
+  const handleOwnProfileSave = async (e) => {
+    e.preventDefault()
+    if (!token || profileBusy) return
+    if (profileForm.fullName.trim().length < 2) {
+      notify('error', 'Full name must be at least 2 characters.')
+      return
+    }
+    setProfileBusy(true)
+    try {
+      await updateOwnAdminProfile(token, {
+        fullName: profileForm.fullName.trim(),
+        profileImage: profileForm.profileImage.trim(),
+      })
+      await Promise.all([loadSecurity(), refreshData()])
+      notify('ok', 'Your account profile has been updated.')
+    } catch (err) {
+      notify('error', err.message || 'Could not update profile.')
+    } finally {
+      setProfileBusy(false)
+    }
+  }
+
+  const openEditMemberProfile = (u) => {
+    setEditProfileTarget(u)
+    setEditProfileForm({
+      fullName: u.fullName || '',
+      profileImage: u.profileImage || '',
+    })
+  }
+
+  const handleSaveTeamMemberProfile = async (e) => {
+    e.preventDefault()
+    if (!token || !editProfileTarget || editProfileBusy) return
+    if (editProfileForm.fullName.trim().length < 2) {
+      notify('error', 'Full name must be at least 2 characters.')
+      return
+    }
+    setEditProfileBusy(true)
+    try {
+      await adminSecurityApi.updateTeamMemberProfile(token, editProfileTarget.id, {
+        fullName: editProfileForm.fullName.trim(),
+        profileImage: editProfileForm.profileImage.trim(),
+      })
+      setEditProfileTarget(null)
+      await loadSecurity()
+      notify('ok', 'Team Member profile updated.')
+    } catch (err) {
+      notify('error', err.message || 'Could not update Team Member profile.')
+    } finally {
+      setEditProfileBusy(false)
+    }
+  }
+
+  const handleRunDbHealthCheck = async () => {
+    if (!token || healthBusy) return
+    setHealthBusy(true)
+    try {
+      const res = await adminSecurityApi.runDbHealthCheck(token)
+      setHealthResult(res.health || null)
+      notify('ok', `Database health check passed (${res.health?.latencyMs ?? 0} ms).`)
+    } catch (err) {
+      notify('error', err.message || 'Database health check failed.')
+    } finally {
+      setHealthBusy(false)
+    }
+  }
 
   const handlePasswordChange = async (e) => {
     e.preventDefault()
@@ -481,18 +574,47 @@ export default function AdminSecurityPage() {
   const role = currentAdmin?.role
   const isSuperAdmin = role === ROLES.SUPER_ADMIN
   const canViewAudit = hasPermission(role, PERMISSIONS.SECURITY_AUDIT_LOGS)
+  const canViewOwnHistory = hasPermission(role, PERMISSIONS.SECURITY_OWN_HISTORY)
+  const canViewHistoryTab = canViewAudit || canViewOwnHistory
   const canViewUsers = hasPermission(role, PERMISSIONS.USERS_READ)
+  const canViewLimitedUsers = hasPermission(role, PERMISSIONS.USERS_READ_LIMITED)
+  const canViewDirectoryTab = canViewUsers || canViewLimitedUsers
   const canManageUsers = hasPermission(role, PERMISSIONS.USERS_INVITE)
+  const canEditTeamMemberProfile = hasPermission(role, PERMISSIONS.USERS_EDIT_TEAM_MEMBER_PROFILE)
+  const canViewDbStatus = hasPermission(role, PERMISSIONS.DB_STATUS)
+  const canDbHealthCheck = hasPermission(role, PERMISSIONS.DB_HEALTH_CHECK)
   const canManageGlobal = hasPermission(role, PERMISSIONS.SECURITY_MANAGE_GLOBAL)
   const canExportBackup = hasPermission(role, PERMISSIONS.BACKUPS_EXPORT)
+  const canViewGovernanceTab = canViewDbStatus || canDbHealthCheck || canManageGlobal || canExportBackup
+
+  const isLimitedDirectory = data.directoryScope === 'limited'
+  const isOwnAuditScope = data.auditScope === 'own'
+  const activityLogs = data.activityLogs || []
 
   const strength = passwordStrength(pwdForm.newPassword)
 
   const TABS = [
-    { id: 'account', label: 'Password & 2FA', icon: <LockIcon />, visible: true },
-    { id: 'history', label: 'Login History', count: data.loginHistory?.length || 0, icon: <ClockIcon />, visible: canViewAudit },
-    { id: 'roles', label: 'Roles & Users', count: data.admins?.length || 0, icon: <UsersIcon />, visible: canViewUsers },
-    { id: 'governance', label: 'Policies & Backups', icon: <DatabaseIcon />, visible: canManageGlobal || canExportBackup },
+    { id: 'account', label: 'My Account & 2FA', icon: <LockIcon />, visible: true },
+    {
+      id: 'history',
+      label: isOwnAuditScope ? 'My History' : 'Login & Activity',
+      count: (data.loginHistory?.length || 0) + activityLogs.length,
+      icon: <ClockIcon />,
+      visible: canViewHistoryTab,
+    },
+    {
+      id: 'roles',
+      label: isLimitedDirectory ? 'Team Directory' : 'Roles & Users',
+      count: data.admins?.length || 0,
+      icon: <UsersIcon />,
+      visible: canViewDirectoryTab,
+    },
+    {
+      id: 'governance',
+      label: canManageGlobal || canExportBackup ? 'Database & Policies' : 'Database Health',
+      icon: <DatabaseIcon />,
+      visible: canViewGovernanceTab,
+    },
   ].filter((t) => t.visible)
 
   const effectiveTab = TABS.some((t) => t.id === activeTab) ? activeTab : 'account'
@@ -576,9 +698,79 @@ export default function AdminSecurityPage() {
         })}
       </div>
 
-      {/* TAB 1: OWN PASSWORD, 2FA & SESSIONS */}
+      {/* TAB 1: MY ACCOUNT PROFILE, OWN PASSWORD, 2FA & SESSIONS */}
       {effectiveTab === 'account' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          {/* My Account Profile (All 3 Roles) */}
+          <form
+            onSubmit={handleOwnProfileSave}
+            className="space-y-4 rounded-[14px] border border-line bg-surface p-5 sm:p-6 lg:col-span-12"
+          >
+            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+              <div className="flex items-center gap-3.5">
+                {profileForm.profileImage ? (
+                  <img
+                    src={profileForm.profileImage}
+                    alt={profileForm.fullName || currentAdmin?.fullName}
+                    className="h-12 w-12 shrink-0 rounded-[11px] border border-line object-cover"
+                  />
+                ) : (
+                  <span className="grid h-12 w-12 shrink-0 place-content-center rounded-[11px] border border-brand/30 bg-brand/10 font-display text-[15px] font-extrabold text-accent-text">
+                    {getInitials(profileForm.fullName || currentAdmin?.fullName, currentAdmin?.email)}
+                  </span>
+                )}
+                <div>
+                  <h3 className="font-display text-[16.5px] font-bold text-foreground">
+                    My Account Profile
+                  </h3>
+                  <p className="mt-0.5 text-[12.5px] text-secondary">
+                    {currentAdmin?.email} · Role: <strong className="text-foreground">{getRoleLabel(role)}</strong> (managed by Super Admin)
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={profileBusy}
+                className="min-h-[38px] shrink-0 rounded-[9px] bg-brand px-4 text-[13px] font-semibold text-navy hover:bg-[#47DEF2] disabled:opacity-55"
+              >
+                {profileBusy ? 'Saving...' : 'Save Profile'}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="sec-own-name" className="mb-1.5 block text-[12.5px] font-medium text-foreground">
+                  Full Name
+                </label>
+                <input
+                  id="sec-own-name"
+                  type="text"
+                  required
+                  minLength={2}
+                  value={profileForm.fullName}
+                  onChange={(e) => setProfileForm((p) => ({ ...p, fullName: e.target.value }))}
+                  placeholder="Your full name"
+                  className={adminInputCls}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="sec-own-avatar" className="mb-1.5 block text-[12.5px] font-medium text-foreground">
+                  Profile Photo URL (Optional)
+                </label>
+                <input
+                  id="sec-own-avatar"
+                  type="url"
+                  value={profileForm.profileImage}
+                  onChange={(e) => setProfileForm((p) => ({ ...p, profileImage: e.target.value }))}
+                  placeholder="https://..."
+                  className={adminInputCls}
+                />
+              </div>
+            </div>
+          </form>
+
           <form
             onSubmit={handlePasswordChange}
             className="flex flex-col justify-between space-y-4 rounded-[14px] border border-line bg-surface p-5 sm:p-6 lg:col-span-6"
@@ -838,81 +1030,139 @@ export default function AdminSecurityPage() {
         </div>
       )}
 
-      {/* TAB 2: LOGIN HISTORY */}
-      {effectiveTab === 'history' && canViewAudit && (
-        <div className="overflow-hidden rounded-[14px] border border-line bg-surface">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-canvas/35 px-5 py-4">
-            <div>
-              <h3 className="font-display text-[16.5px] font-bold text-foreground">Sign-In Audit Log</h3>
-              <p className="mt-0.5 text-[12.5px] text-secondary">
-                Tracks successful logins, failed password attempts, 2FA failures, and password resets.
-              </p>
+      {/* TAB 2: LOGIN HISTORY & ACTIVITY LOGS (SCOPED BY ROLE) */}
+      {effectiveTab === 'history' && canViewHistoryTab && (
+        <div className="space-y-6">
+          <div className="overflow-hidden rounded-[14px] border border-line bg-surface">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-canvas/35 px-5 py-4">
+              <div>
+                <h3 className="font-display text-[16.5px] font-bold text-foreground">
+                  {isOwnAuditScope ? 'Your Sign-In History' : 'Sign-In Audit Log'}
+                </h3>
+                <p className="mt-0.5 text-[12.5px] text-secondary">
+                  {isOwnAuditScope
+                    ? 'Shows sign-in events for your own account only.'
+                    : 'Tracks successful logins, failed password attempts, 2FA failures, and password resets across all accounts.'}
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 rounded-[9px] border border-line bg-canvas p-1 text-[12px] font-semibold">
+                {[
+                  { id: 'all', label: 'All' },
+                  { id: 'success', label: 'Success' },
+                  { id: 'failed', label: 'Failed' },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setHistoryFilter(opt.id)}
+                    className={`rounded-[7px] px-2.5 py-1 transition-colors ${
+                      historyFilter === opt.id
+                        ? 'bg-brand text-navy'
+                        : 'text-secondary hover:text-foreground'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="flex items-center gap-1.5 rounded-[9px] border border-line bg-canvas p-1 text-[12px] font-semibold">
-              {[
-                { id: 'all', label: 'All' },
-                { id: 'success', label: 'Success' },
-                { id: 'failed', label: 'Failed' },
-              ].map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setHistoryFilter(opt.id)}
-                  className={`rounded-[7px] px-2.5 py-1 transition-colors ${
-                    historyFilter === opt.id
-                      ? 'bg-brand text-navy'
-                      : 'text-secondary hover:text-foreground'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+
+            {!filteredHistory.length ? (
+              <p className="p-8 text-center text-[14px] text-secondary">No matching login events found.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-[13.5px]">
+                  <thead className="border-b border-line bg-canvas/55 text-[11px] font-semibold uppercase tracking-wider text-secondary">
+                    <tr>
+                      <th className="px-5 py-3">Status</th>
+                      <th className="px-5 py-3">Account</th>
+                      <th className="px-5 py-3">Device / Browser</th>
+                      {!isOwnAuditScope && <th className="px-5 py-3">IP Address</th>}
+                      <th className="px-5 py-3 text-right">Timestamp</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {filteredHistory.map((item) => (
+                      <tr key={item.id} className="transition-colors hover:bg-canvas/40">
+                        <td className="px-5 py-3.5">
+                          <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wide ${historyStatusBadge(item.status)}`}>
+                            {item.status.replace('_', ' ')}
+                          </span>
+                        </td>
+                        <td className="px-5 py-3.5 font-semibold text-foreground">{item.email}</td>
+                        <td className="px-5 py-3.5 text-secondary">{item.deviceLabel}</td>
+                        {!isOwnAuditScope && (
+                          <td className="px-5 py-3.5">
+                            <span className="rounded border border-line bg-canvas px-2 py-0.5 font-mono text-[11.5px] text-secondary">
+                              {item.ip || '—'}
+                            </span>
+                          </td>
+                        )}
+                        <td className="px-5 py-3.5 text-right text-[12.5px] text-secondary tabular-nums">
+                          {formatAdminDate(item.createdAt)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
 
-          {!filteredHistory.length ? (
-            <p className="p-8 text-center text-[14px] text-secondary">No matching login events found.</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-[13.5px]">
-                <thead className="border-b border-line bg-canvas/55 text-[11px] font-semibold uppercase tracking-wider text-secondary">
-                  <tr>
-                    <th className="px-5 py-3">Status</th>
-                    <th className="px-5 py-3">Account</th>
-                    <th className="px-5 py-3">Device / Browser</th>
-                    <th className="px-5 py-3">IP Address</th>
-                    <th className="px-5 py-3 text-right">Timestamp</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {filteredHistory.map((item) => (
-                    <tr key={item.id} className="transition-colors hover:bg-canvas/40">
-                      <td className="px-5 py-3.5">
-                        <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wide ${historyStatusBadge(item.status)}`}>
-                          {item.status.replace('_', ' ')}
-                        </span>
-                      </td>
-                      <td className="px-5 py-3.5 font-semibold text-foreground">{item.email}</td>
-                      <td className="px-5 py-3.5 text-secondary">{item.deviceLabel}</td>
-                      <td className="px-5 py-3.5">
-                        <span className="rounded border border-line bg-canvas px-2 py-0.5 font-mono text-[11.5px] text-secondary">
-                          {item.ip || '—'}
-                        </span>
-                      </td>
-                      <td className="px-5 py-3.5 text-right text-[12.5px] text-secondary tabular-nums">
-                        {formatAdminDate(item.createdAt)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          {/* Activity Logs */}
+          <div className="overflow-hidden rounded-[14px] border border-line bg-surface">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-canvas/35 px-5 py-4">
+              <div>
+                <h3 className="font-display text-[16.5px] font-bold text-foreground">
+                  {isOwnAuditScope ? 'Your Activity Logs' : 'Dashboard Activity Logs'}
+                </h3>
+                <p className="mt-0.5 text-[12.5px] text-secondary">
+                  {isOwnAuditScope
+                    ? 'Recent dashboard actions recorded under your account.'
+                    : 'Recent content, settings, user, and security changes across the dashboard.'}
+                </p>
+              </div>
+              <span className="rounded-full border border-line bg-canvas px-2.5 py-0.5 text-[11.5px] font-semibold text-secondary tabular-nums">
+                {activityLogs.length}
+              </span>
             </div>
-          )}
+
+            {!activityLogs.length ? (
+              <p className="p-8 text-center text-[14px] text-secondary">No activity recorded yet.</p>
+            ) : (
+              <div className="divide-y divide-line">
+                {activityLogs.map((log) => (
+                  <div
+                    key={log.id}
+                    className="flex flex-col justify-between gap-2 px-5 py-3.5 sm:flex-row sm:items-center"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded border border-line bg-canvas px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide text-accent-text">
+                          {log.category}
+                        </span>
+                        <p className="font-semibold text-[13.5px] text-foreground">{log.action}</p>
+                      </div>
+                      {log.detail && (
+                        <p className="mt-0.5 truncate text-[12.5px] text-secondary">{log.detail}</p>
+                      )}
+                    </div>
+                    <div className="shrink-0 text-left sm:text-right">
+                      <p className="text-[12px] font-medium text-foreground">{log.actor}</p>
+                      <p className="text-[11.5px] text-secondary tabular-nums">
+                        {formatAdminDate(log.createdAt)}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
       {/* TAB 3: FIXED THREE-ROLE RBAC & DASHBOARD USERS */}
-      {effectiveTab === 'roles' && canViewUsers && (
+      {effectiveTab === 'roles' && canViewDirectoryTab && (
         <div className="space-y-6">
           {/* Fixed Three-Role Matrix */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -966,7 +1216,9 @@ export default function AdminSecurityPage() {
                   </span>
                 </div>
                 <p className="mt-0.5 text-[12.5px] text-secondary">
-                  Public job titles (Founder, HR, Developer, Designer, Marketing Manager) remain separate in Team Members.
+                  {isLimitedDirectory
+                    ? 'Limited directory view. Private emails, 2FA details, and account controls are hidden for Team Members.'
+                    : 'Public job titles (Founder, HR, Developer, Designer, Marketing Manager) remain separate in Team Members.'}
                 </p>
               </div>
 
@@ -1014,14 +1266,14 @@ export default function AdminSecurityPage() {
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[760px] text-left text-[13.5px]">
+                <table className={`w-full text-left text-[13.5px] ${isLimitedDirectory ? '' : 'min-w-[760px]'}`}>
                   <thead className="border-b border-line bg-canvas/55 text-[11px] font-semibold uppercase tracking-[0.1em] text-secondary">
                     <tr>
                       <th className="px-5 py-3">User</th>
                       <th className="px-4 py-3">Dashboard Role</th>
                       <th className="px-4 py-3">Account Status</th>
-                      <th className="px-4 py-3">2FA &amp; Activity</th>
-                      <th className="px-5 py-3 text-right">Actions</th>
+                      {!isLimitedDirectory && <th className="px-4 py-3">2FA &amp; Activity</th>}
+                      {!isLimitedDirectory && <th className="px-5 py-3 text-right">Actions</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line">
@@ -1066,8 +1318,10 @@ export default function AdminSecurityPage() {
                                     </span>
                                   )}
                                 </div>
-                                <p className="truncate text-[12.5px] text-secondary">{u.email}</p>
-                                {u.invitedBy && (
+                                {!isLimitedDirectory && u.email && (
+                                  <p className="truncate text-[12.5px] text-secondary">{u.email}</p>
+                                )}
+                                {!isLimitedDirectory && u.invitedBy && (
                                   <p className="mt-0.5 truncate text-[11px] text-secondary/75">
                                     Invited by {u.invitedBy}
                                   </p>
@@ -1129,54 +1383,75 @@ export default function AdminSecurityPage() {
                           </td>
 
                           {/* Column 4: 2FA & Activity */}
-                          <td className="px-4 py-4">
-                            <div className="space-y-1 text-[12px]">
-                              <span
-                                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
-                                  u.twoFactorEnabled
-                                    ? 'border-emerald-400/35 bg-emerald-500/10 text-emerald-300 [html[data-theme="light"]_&]:text-emerald-800'
-                                    : 'border-line bg-canvas text-secondary'
-                                }`}
-                              >
-                                2FA: {u.twoFactorEnabled ? 'Enabled' : 'Off'}
-                              </span>
-                              <p className="text-[11.5px] text-secondary tabular-nums">
-                                {u.lastLoginAt ? formatAdminDate(u.lastLoginAt) : 'Never signed in'}
-                              </p>
-                            </div>
-                          </td>
+                          {!isLimitedDirectory && (
+                            <td className="px-4 py-4">
+                              <div className="space-y-1 text-[12px]">
+                                <span
+                                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
+                                    u.twoFactorEnabled
+                                      ? 'border-emerald-400/35 bg-emerald-500/10 text-emerald-300 [html[data-theme="light"]_&]:text-emerald-800'
+                                      : 'border-line bg-canvas text-secondary'
+                                  }`}
+                                >
+                                  2FA: {u.twoFactorEnabled ? 'Enabled' : 'Off'}
+                                </span>
+                                <p className="text-[11.5px] text-secondary tabular-nums">
+                                  {u.lastLoginAt ? formatAdminDate(u.lastLoginAt) : 'Never signed in'}
+                                </p>
+                              </div>
+                            </td>
+                          )}
 
                           {/* Column 5: Actions */}
-                          <td className="px-5 py-4 text-right">
-                            {isProtectedOwner ? (
-                              <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-secondary">
-                                <LockIcon className="h-3.5 w-3.5 text-accent-text" />
-                                <span>Owner Protected</span>
-                              </span>
-                            ) : canManageUsers ? (
-                              <div className="inline-flex items-center justify-end gap-2">
+                          {!isLimitedDirectory && (
+                            <td className="px-5 py-4 text-right">
+                              {isProtectedOwner ? (
+                                <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-secondary">
+                                  <LockIcon className="h-3.5 w-3.5 text-accent-text" />
+                                  <span>Owner Protected</span>
+                                </span>
+                              ) : canManageUsers ? (
+                                <div className="inline-flex items-center justify-end gap-2">
+                                  {u.role === ROLES.TEAM_MEMBER && (
+                                    <button
+                                      type="button"
+                                      onClick={() => openEditMemberProfile(u)}
+                                      className="h-[34px] rounded-[8px] border border-line-strong bg-canvas px-3 text-[12px] font-semibold text-foreground transition-colors hover:border-brand hover:text-accent-text"
+                                    >
+                                      Edit Profile
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    disabled={revokingId === u.id}
+                                    onClick={() => handleRevokeUserSessions(u)}
+                                    title="Sign this user out of all active devices"
+                                    className="h-[34px] rounded-[8px] border border-line-strong bg-canvas px-3 text-[12px] font-semibold text-foreground transition-colors hover:border-amber-400/60 hover:text-amber-300 disabled:opacity-50"
+                                  >
+                                    {revokingId === u.id ? 'Revoking...' : 'Revoke'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setDeleteTarget(u)}
+                                    title="Delete dashboard account"
+                                    className="h-[34px] rounded-[8px] border border-rose-400/35 px-3 text-[12px] font-semibold text-rose-400 transition-colors hover:bg-rose-500/10 [html[data-theme='light']_&]:text-rose-700"
+                                  >
+                                    Delete
+                                  </button>
+                                </div>
+                              ) : canEditTeamMemberProfile && u.role === ROLES.TEAM_MEMBER ? (
                                 <button
                                   type="button"
-                                  disabled={revokingId === u.id}
-                                  onClick={() => handleRevokeUserSessions(u)}
-                                  title="Sign this user out of all active devices"
-                                  className="h-[34px] rounded-[8px] border border-line-strong bg-canvas px-3 text-[12px] font-semibold text-foreground transition-colors hover:border-amber-400/60 hover:text-amber-300 disabled:opacity-50"
+                                  onClick={() => openEditMemberProfile(u)}
+                                  className="h-[34px] rounded-[8px] border border-line-strong bg-canvas px-3 text-[12px] font-semibold text-foreground transition-colors hover:border-brand hover:text-accent-text"
                                 >
-                                  {revokingId === u.id ? 'Revoking...' : 'Revoke'}
+                                  Edit Profile
                                 </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setDeleteTarget(u)}
-                                  title="Delete dashboard account"
-                                  className="h-[34px] rounded-[8px] border border-rose-400/35 px-3 text-[12px] font-semibold text-rose-400 transition-colors hover:bg-rose-500/10 [html[data-theme='light']_&]:text-rose-700"
-                                >
-                                  Delete
-                                </button>
-                              </div>
-                            ) : (
-                              <span className="text-[12px] text-secondary">View only</span>
-                            )}
-                          </td>
+                              ) : (
+                                <span className="text-[12px] text-secondary">View only</span>
+                              )}
+                            </td>
+                          )}
                         </tr>
                       )
                     })}
@@ -1361,9 +1636,81 @@ export default function AdminSecurityPage() {
         </div>
       )}
 
-      {/* TAB 4: GLOBAL SECURITY, INVITATION SETTINGS & DATABASE BACKUPS (SUPER_ADMIN ONLY) */}
-      {effectiveTab === 'governance' && (canManageGlobal || canExportBackup) && (
+      {/* TAB 4: DATABASE HEALTH (CO_FOUNDER + SUPER_ADMIN) & POLICIES/BACKUPS (SUPER_ADMIN ONLY) */}
+      {effectiveTab === 'governance' && canViewGovernanceTab && (
         <div className="space-y-6">
+          {(canViewDbStatus || canDbHealthCheck) && (
+            <div className="space-y-5 rounded-[14px] border border-line bg-surface p-5 sm:p-6">
+              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                <div className="flex items-start gap-3">
+                  <span className="grid h-10 w-10 shrink-0 place-content-center rounded-[10px] border border-line bg-canvas text-accent-text">
+                    <DatabaseIcon className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-display text-[17px] font-bold text-foreground">
+                        Database Connection &amp; Health Check
+                      </h3>
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                          data.dbStatus?.connected
+                            ? 'border-emerald-400/35 bg-emerald-500/10 text-emerald-300 [html[data-theme="light"]_&]:text-emerald-800'
+                            : 'border-rose-400/35 bg-rose-500/10 text-rose-300 [html[data-theme="light"]_&]:text-rose-700'
+                        }`}
+                      >
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            data.dbStatus?.connected ? 'bg-emerald-400' : 'bg-rose-400'
+                          }`}
+                        />
+                        <span>{data.dbStatus?.connected ? 'Connected' : 'Offline'}</span>
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[13px] text-secondary">
+                      Read-only connectivity diagnostics ({data.dbStatus?.engine || 'MongoDB'}). No credentials, drops, resets, or write operations are exposed here.
+                    </p>
+                  </div>
+                </div>
+
+                {canDbHealthCheck && (
+                  <button
+                    type="button"
+                    disabled={healthBusy}
+                    onClick={handleRunDbHealthCheck}
+                    className="shrink-0 min-h-[40px] rounded-[9px] bg-brand px-4 text-[13px] font-semibold text-navy hover:bg-[#47DEF2] disabled:opacity-55"
+                  >
+                    {healthBusy ? 'Running Check...' : 'Run Health Check'}
+                  </button>
+                )}
+              </div>
+
+              {healthResult && (
+                <div className="space-y-3 rounded-[12px] border border-line bg-canvas/55 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
+                    <span className="font-semibold text-emerald-300 [html[data-theme='light']_&]:text-emerald-800">
+                      Status: {healthResult.status} · Ping Latency: {healthResult.latencyMs} ms
+                    </span>
+                    <span className="text-secondary tabular-nums">
+                      Checked {formatAdminDate(healthResult.checkedAt)}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+                    {Object.entries(healthResult.collections || {}).map(([key, count]) => (
+                      <div key={key} className="rounded-[9px] border border-line bg-surface p-3">
+                        <p className="text-[10.5px] font-semibold uppercase tracking-wider text-secondary">
+                          {key}
+                        </p>
+                        <p className="mt-1 font-display text-lg font-extrabold text-foreground tabular-nums">
+                          {count}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {canManageGlobal && secSettings && (
             <form
               onSubmit={handleSaveGlobalSettings}
@@ -1498,6 +1845,92 @@ export default function AdminSecurityPage() {
           )}
         </div>
       )}
+
+      {/* Edit Basic Team Member Profile Modal (CO_FOUNDER & SUPER_ADMIN on TEAM_MEMBER rows) */}
+      {editProfileTarget &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-member-profile-title"
+            className="fixed inset-0 z-[120] flex items-center justify-center bg-[#080F1C]/82 p-4 backdrop-blur-md"
+            onClick={() => setEditProfileTarget(null)}
+          >
+            <form
+              onSubmit={handleSaveTeamMemberProfile}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md overflow-hidden rounded-[16px] border border-line bg-surface shadow-[0_32px_90px_rgba(0,0,0,0.6)]"
+            >
+              <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-4">
+                <div>
+                  <h3 id="edit-member-profile-title" className="font-display text-[17px] font-bold text-foreground">
+                    Edit Team Member Profile
+                  </h3>
+                  <p className="mt-0.5 text-[12px] text-secondary">
+                    Basic profile details only. Email, password, role, and status cannot be changed here.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditProfileTarget(null)}
+                  aria-label="Close modal"
+                  className="grid h-8 w-8 shrink-0 place-content-center rounded-[8px] border border-line text-secondary hover:text-foreground"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="space-y-4 p-5">
+                <div>
+                  <label htmlFor="tm-edit-name" className="mb-1.5 block text-[12.5px] font-medium text-foreground">
+                    Full Name *
+                  </label>
+                  <input
+                    id="tm-edit-name"
+                    type="text"
+                    required
+                    minLength={2}
+                    value={editProfileForm.fullName}
+                    onChange={(e) => setEditProfileForm((p) => ({ ...p, fullName: e.target.value }))}
+                    className={adminInputCls}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="tm-edit-avatar" className="mb-1.5 block text-[12.5px] font-medium text-foreground">
+                    Profile Photo URL (Optional)
+                  </label>
+                  <input
+                    id="tm-edit-avatar"
+                    type="url"
+                    value={editProfileForm.profileImage}
+                    onChange={(e) => setEditProfileForm((p) => ({ ...p, profileImage: e.target.value }))}
+                    placeholder="https://..."
+                    className={adminInputCls}
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 border-t border-line bg-canvas/40 px-5 py-3.5">
+                <button
+                  type="button"
+                  onClick={() => setEditProfileTarget(null)}
+                  className="min-h-[38px] rounded-[9px] border border-line-strong px-4 text-[13px] font-medium text-secondary hover:text-foreground"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={editProfileBusy}
+                  className="min-h-[38px] rounded-[9px] bg-brand px-4 text-[13px] font-semibold text-navy hover:bg-[#47DEF2] disabled:opacity-55"
+                >
+                  {editProfileBusy ? 'Saving...' : 'Save Profile'}
+                </button>
+              </div>
+            </form>
+          </div>,
+          document.body,
+        )}
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

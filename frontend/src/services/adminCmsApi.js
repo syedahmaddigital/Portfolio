@@ -177,6 +177,20 @@ export const adminSecurityApi = {
       fallbackError: 'Could not save global security settings.',
     })
   },
+  updateTeamMemberProfile(token, id, payload) {
+    return requestJson(`${API}/api/admin/security/users/${encodeURIComponent(id)}/profile`, {
+      method: 'PATCH',
+      token,
+      body: payload,
+      fallbackError: 'Could not update Team Member profile.',
+    })
+  },
+  runDbHealthCheck(token) {
+    return requestJson(`${API}/api/admin/security/db-health`, {
+      token,
+      fallbackError: 'Could not run database health check.',
+    })
+  },
   async downloadBackup(token) {
     const res = await fetch(`${API}/api/admin/security/backup`, {
       headers: { Authorization: `Bearer ${token}` },

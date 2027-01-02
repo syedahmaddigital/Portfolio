@@ -228,11 +228,19 @@ export async function createAdminProject(req, res, next) {
 
     const count = await Project.countDocuments()
     const canPublish = hasPermission(req.admin?.role, PERMISSIONS.PROJECTS_PUBLISH)
+    const canFeature = hasPermission(req.admin?.role, PERMISSIONS.PROJECTS_FEATURE)
+    const canArchive = hasPermission(req.admin?.role, PERMISSIONS.PROJECTS_ARCHIVE)
     const rawStatus = String(body.status || (canPublish ? 'published' : 'draft')).trim().toLowerCase()
     if (!canPublish && rawStatus === 'published') {
       return res.status(403).json({
         ok: false,
-        error: 'Team Members can save project drafts, but only Co-Founders or Super Admin can publish.',
+        error: 'Your role does not have permission to publish projects.',
+      })
+    }
+    if (!canArchive && rawStatus === 'archived') {
+      return res.status(403).json({
+        ok: false,
+        error: 'Only Super Admin can archive projects.',
       })
     }
     const status = ['published', 'draft', 'archived'].includes(rawStatus)
@@ -279,8 +287,8 @@ export async function createAdminProject(req, res, next) {
       seoTitle: String(body.seoTitle || '').trim(),
       seoDescription: String(body.seoDescription || '').trim(),
       live: String(body.live || '').trim(),
-      featured: canPublish ? Boolean(body.featured) : false,
-      showInHeroSlider: canPublish ? Boolean(body.showInHeroSlider) : false,
+      featured: canFeature ? Boolean(body.featured) : false,
+      showInHeroSlider: canFeature ? Boolean(body.showInHeroSlider) : false,
       isClientWork: projectType === 'Client',
       order: Number.isFinite(Number(body.order)) && body.order !== '' ? Number(body.order) : count,
     })
@@ -336,7 +344,13 @@ export async function updateAdminProject(req, res, next) {
       if (st === 'published' && !hasPermission(req.admin?.role, PERMISSIONS.PROJECTS_PUBLISH)) {
         return res.status(403).json({
           ok: false,
-          error: 'Only Co-Founders or Super Admin can publish projects.',
+          error: 'Your role does not have permission to publish projects.',
+        })
+      }
+      if (st === 'archived' && !hasPermission(req.admin?.role, PERMISSIONS.PROJECTS_ARCHIVE)) {
+        return res.status(403).json({
+          ok: false,
+          error: 'Only Super Admin can archive projects.',
         })
       }
       update.status = st
@@ -376,16 +390,22 @@ export async function updateAdminProject(req, res, next) {
     if (body.seoDescription !== undefined) update.seoDescription = String(body.seoDescription).trim()
     if (body.live !== undefined) update.live = String(body.live).trim()
     if (body.featured !== undefined || body.showInHeroSlider !== undefined) {
-      if (!hasPermission(req.admin?.role, PERMISSIONS.PROJECTS_PUBLISH)) {
+      if (!hasPermission(req.admin?.role, PERMISSIONS.PROJECTS_FEATURE)) {
         return res.status(403).json({
           ok: false,
-          error: 'Only Co-Founders or Super Admin can feature projects on the homepage or hero slider.',
+          error: 'Only Super Admin or Co-Founder can manage homepage featured and hero slider projects.',
         })
       }
       if (body.featured !== undefined) update.featured = Boolean(body.featured)
       if (body.showInHeroSlider !== undefined) update.showInHeroSlider = Boolean(body.showInHeroSlider)
     }
     if (body.order !== undefined && Number.isFinite(Number(body.order))) {
+      if (!hasPermission(req.admin?.role, PERMISSIONS.PROJECTS_REORDER)) {
+        return res.status(403).json({
+          ok: false,
+          error: 'Only Super Admin or Co-Founder can change project ordering.',
+        })
+      }
       update.order = Number(body.order)
     }
     if (body.deliverables !== undefined) update.deliverables = normalizeArrayInput(body.deliverables)
@@ -520,6 +540,18 @@ export async function bulkUpdateAdminProjects(req, res, next) {
     }
     if (!['publish', 'draft', 'archive'].includes(action)) {
       return res.status(400).json({ ok: false, error: 'Unsupported bulk action.' })
+    }
+    if (action === 'archive' && !hasPermission(req.admin?.role, PERMISSIONS.PROJECTS_ARCHIVE)) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Only Super Admin can archive projects via bulk actions.',
+      })
+    }
+    if (action === 'publish' && !hasPermission(req.admin?.role, PERMISSIONS.PROJECTS_PUBLISH)) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Your role does not have permission to publish projects.',
+      })
     }
 
     const update =

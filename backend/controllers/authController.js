@@ -422,3 +422,55 @@ export async function updateAdminPassword(req, res, next) {
     return next(err)
   }
 }
+
+// Self-service My Account basic profile update (ALL 3 active roles: own fullName & profileImage ONLY)
+export async function updateOwnProfile(req, res, next) {
+  try {
+    if (!isDbConnected()) {
+      return res.status(503).json({ ok: false, error: 'Database is currently offline.' })
+    }
+
+    // Explicitly reject privilege escalation attempts in payload
+    const forbiddenFields = ['role', 'accountStatus', 'active', 'email', 'password', 'isVerifiedOwner', 'sessionVersion']
+    if (forbiddenFields.some((f) => req.body?.[f] !== undefined)) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Only basic profile details (fullName, profileImage) can be updated via My Account.',
+      })
+    }
+
+    const admin = await Admin.findById(req.admin.id)
+    if (!admin) {
+      return res.status(404).json({ ok: false, error: 'Account not found.' })
+    }
+
+    if (req.body?.fullName !== undefined) {
+      const nextName = String(req.body.fullName).trim().slice(0, 100)
+      if (nextName.length < 2) {
+        return res.status(400).json({ ok: false, error: 'Full name must be at least 2 characters.' })
+      }
+      admin.fullName = nextName
+      admin.name = nextName
+    }
+
+    if (req.body?.profileImage !== undefined) {
+      admin.profileImage = String(req.body.profileImage).trim().slice(0, 500)
+    }
+
+    await admin.save()
+
+    await recordActivity({
+      action: 'Own profile updated',
+      detail: admin.email,
+      category: 'auth',
+      actor: admin.fullName || admin.name,
+    })
+
+    return res.json({
+      ok: true,
+      admin: serializeSessionAdmin(admin.toObject()),
+    })
+  } catch (err) {
+    return next(err)
+  }
+}

@@ -266,67 +266,77 @@ export default function ProjectActionMenu({
               </span>
             </button>
 
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => runAction(onToggleHomepage)}
-              className={itemCls}
-            >
-              <span className="flex items-center gap-2.5">
-                <MenuIcon type="home" className="h-3.5 w-3.5 shrink-0 text-secondary" />
-                <span>Show on Homepage</span>
-              </span>
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  project.featured ? 'bg-brand shadow-[0_0_8px_rgba(34,211,238,0.65)]' : 'bg-line-strong'
-                }`}
-                aria-hidden="true"
-              />
-            </button>
-
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => runAction(onToggleHeroSlider)}
-              className={itemCls}
-            >
-              <span className="flex items-center gap-2.5">
-                <MenuIcon type="hero" className="h-3.5 w-3.5 shrink-0 text-secondary" />
-                <span>Show in Hero Slider</span>
-              </span>
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  project.showInHeroSlider
-                    ? 'bg-brand shadow-[0_0_8px_rgba(34,211,238,0.65)]'
-                    : 'bg-line-strong'
-                }`}
-                aria-hidden="true"
-              />
-            </button>
-
-            <div className="my-1.5 border-t border-line" role="separator" />
-
-            {/* Archive & Permanent Delete */}
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => runAction(onArchive)}
-              className="flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-2 text-left text-[13px] font-medium text-amber-300 transition-colors hover:bg-amber-500/10 [html[data-theme='light']_&]:text-amber-700"
-            >
-              <MenuIcon type="archive" className="h-3.5 w-3.5 shrink-0" />
-              <span>{isArchived ? 'Restore to Draft' : 'Archive Project'}</span>
-            </button>
-
-            {onDelete && (
+            {onToggleHomepage && (
               <button
                 type="button"
                 role="menuitem"
-                onClick={() => runAction(onDelete)}
-                className="flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-2 text-left text-[13px] font-medium text-rose-400 transition-colors hover:bg-rose-500/12 [html[data-theme='light']_&]:text-rose-700"
+                onClick={() => runAction(onToggleHomepage)}
+                className={itemCls}
               >
-                <MenuIcon type="delete" className="h-3.5 w-3.5 shrink-0" />
-                <span>Delete Project</span>
+                <span className="flex items-center gap-2.5">
+                  <MenuIcon type="home" className="h-3.5 w-3.5 shrink-0 text-secondary" />
+                  <span>Show on Homepage</span>
+                </span>
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    project.featured ? 'bg-brand shadow-[0_0_8px_rgba(34,211,238,0.65)]' : 'bg-line-strong'
+                  }`}
+                  aria-hidden="true"
+                />
               </button>
+            )}
+
+            {onToggleHeroSlider && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => runAction(onToggleHeroSlider)}
+                className={itemCls}
+              >
+                <span className="flex items-center gap-2.5">
+                  <MenuIcon type="hero" className="h-3.5 w-3.5 shrink-0 text-secondary" />
+                  <span>Show in Hero Slider</span>
+                </span>
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    project.showInHeroSlider
+                      ? 'bg-brand shadow-[0_0_8px_rgba(34,211,238,0.65)]'
+                      : 'bg-line-strong'
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
+            )}
+
+            {(onArchive || onDelete) && (
+              <>
+                <div className="my-1.5 border-t border-line" role="separator" />
+
+                {/* Archive & Permanent Delete (SUPER_ADMIN only) */}
+                {onArchive && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => runAction(onArchive)}
+                    className="flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-2 text-left text-[13px] font-medium text-amber-300 transition-colors hover:bg-amber-500/10 [html[data-theme='light']_&]:text-amber-700"
+                  >
+                    <MenuIcon type="archive" className="h-3.5 w-3.5 shrink-0" />
+                    <span>{isArchived ? 'Restore to Draft' : 'Archive Project'}</span>
+                  </button>
+                )}
+
+                {onDelete && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => runAction(onDelete)}
+                    className="flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-2 text-left text-[13px] font-medium text-rose-400 transition-colors hover:bg-rose-500/12 [html[data-theme='light']_&]:text-rose-700"
+                  >
+                    <MenuIcon type="delete" className="h-3.5 w-3.5 shrink-0" />
+                    <span>Delete Project</span>
+                  </button>
+                )}
+              </>
             )}
           </div>,
           document.body,

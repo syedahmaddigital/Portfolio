@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useOutletContext } from 'react-router-dom'
+import { PERMISSIONS } from '../../config/rbac.js'
 import { adminServicesApi } from '../../services/adminServicesApi.js'
 import {
   SERVICE_ICON_OPTIONS,
@@ -654,7 +655,8 @@ function CategoryFormModal({ open, editing, form, setForm, busy, onSubmit, onClo
 }
 
 export default function AdminServicesPage() {
-  const { token, refreshData, notify } = useOutletContext()
+  const { token, can, refreshData, notify } = useOutletContext()
+  const canDelete = can(PERMISSIONS.SERVICES_DELETE)
 
   const [activeView, setActiveView] = useState('services')
   const [loading, setLoading] = useState(true)
@@ -1344,13 +1346,15 @@ export default function AdminServicesPage() {
                         >
                           Edit
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => requestDeleteService(svc)}
-                          className="min-h-[32px] rounded-[7px] border border-rose-400/35 px-2.5 text-[12px] font-semibold text-rose-400 hover:bg-rose-500/10 [html[data-theme='light']_&]:text-rose-700"
-                        >
-                          Delete
-                        </button>
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => requestDeleteService(svc)}
+                            className="min-h-[32px] rounded-[7px] border border-rose-400/35 px-2.5 text-[12px] font-semibold text-rose-400 hover:bg-rose-500/10 [html[data-theme='light']_&]:text-rose-700"
+                          >
+                            Delete
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -1497,7 +1501,7 @@ export default function AdminServicesPage() {
                   >
                     Edit
                   </button>
-                  {catCount.total === 0 && (
+                  {canDelete && catCount.total === 0 && (
                     <button
                       type="button"
                       onClick={() => requestDeleteCategory(cat)}

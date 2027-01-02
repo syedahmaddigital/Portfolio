@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useOutletContext, useSearchParams } from 'react-router-dom'
+import { PERMISSIONS } from '../../config/rbac.js'
 import {
   createAdminTeamMember,
   deleteAdminTeamMember,
@@ -515,8 +516,9 @@ function TeamMemberModal({
 }
 
 export default function AdminTeamPage() {
-  const { token, overview, refreshData, notify, setUploadedAssets } = useOutletContext()
+  const { token, can, overview, refreshData, notify, setUploadedAssets } = useOutletContext()
   const [searchParams, setSearchParams] = useSearchParams()
+  const canDelete = can(PERMISSIONS.TEAM_DELETE)
 
   const [search, setSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState('all')
@@ -1162,7 +1164,7 @@ export default function AdminTeamPage() {
                       Edit
                     </button>
 
-                    {roleType !== 'Founder' && (
+                    {canDelete && roleType !== 'Founder' && (
                       <button
                         type="button"
                         onClick={() => requestDelete(member)}

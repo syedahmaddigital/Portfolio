@@ -5,6 +5,7 @@ import {
   loginAdmin,
   requestPasswordReset,
   updateAdminPassword,
+  updateOwnProfile,
   verifyAdmin2FA,
 } from '../controllers/authController.js'
 import { requireAdminAuth } from '../middleware/authMiddleware.js'
@@ -23,6 +24,7 @@ router.post('/login/2fa', loginRateLimiter, verifyAdmin2FA)
 router.post('/forgot-password', loginRateLimiter, requestPasswordReset)
 router.post('/reset-password', loginRateLimiter, completePasswordReset)
 router.get('/me', requireAdminAuth, getAdminProfile)
+router.patch('/profile', requireAdminAuth, updateOwnProfile)
 router.patch('/password', requireAdminAuth, updateAdminPassword)
 
 export default router

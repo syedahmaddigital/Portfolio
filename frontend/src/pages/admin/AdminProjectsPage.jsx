@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useOutletContext, useSearchParams } from 'react-router-dom'
+import { PERMISSIONS } from '../../config/rbac.js'
 import { adminProjectsApi } from '../../services/adminProjectsApi.js'
 import {
   PROJECT_CATEGORIES,
@@ -183,8 +184,13 @@ function LoadingSkeleton({ viewMode }) {
 }
 
 export default function AdminProjectsPage() {
-  const { token, refreshData, notify, setUploadedAssets } = useOutletContext()
+  const { token, can, refreshData, notify, setUploadedAssets } = useOutletContext()
   const [searchParams, setSearchParams] = useSearchParams()
+
+  const canArchive = can(PERMISSIONS.PROJECTS_ARCHIVE)
+  const canDelete = can(PERMISSIONS.PROJECTS_DELETE)
+  const canFeature = can(PERMISSIONS.PROJECTS_FEATURE)
+  const canReorderProjects = can(PERMISSIONS.PROJECTS_REORDER)
 
   // Filter, search, sort & pagination state
   const [searchInput, setSearchInput] = useState('')
@@ -293,7 +299,11 @@ export default function AdminProjectsPage() {
   )
 
   const canReorder =
-    sort === 'order' && !hasActiveFilters && pagination.page === 1 && projects.length > 1
+    canReorderProjects &&
+    sort === 'order' &&
+    !hasActiveFilters &&
+    pagination.page === 1 &&
+    projects.length > 1
 
   const resetFilters = () => {
     setSearchInput('')
@@ -399,7 +409,7 @@ export default function AdminProjectsPage() {
   // Form Modal handlers
   const openCreateModal = () => {
     setEditingId('')
-    setForm({ ...EMPTY_FORM, order: stats.total || 0 })
+    setForm({ ...EMPTY_FORM, featured: canFeature, order: stats.total || 0 })
     setFormOpen(true)
   }
 
@@ -533,6 +543,16 @@ export default function AdminProjectsPage() {
         ...form,
         coverImage: form.desktopImage || form.coverImage,
         tags: form.technologies,
+      }
+      if (!canFeature) {
+        delete payload.featured
+        delete payload.showInHeroSlider
+      }
+      if (!canReorderProjects) {
+        delete payload.order
+      }
+      if (!canArchive && payload.status === 'archived') {
+        payload.status = 'draft'
       }
       if (editingId) {
         const res = await adminProjectsApi.update(token, editingId, payload)
@@ -963,13 +983,15 @@ export default function AdminProjectsPage() {
             >
               Bulk Publish
             </button>
-            <button
-              type="button"
-              onClick={() => requestBulkAction('archive')}
-              className="min-h-[34px] rounded-[8px] border border-rose-400/50 bg-canvas px-3 text-[12.5px] font-semibold text-rose-400 hover:bg-rose-500/10 [html[data-theme='light']_&]:text-rose-700"
-            >
-              Bulk Archive
-            </button>
+            {canArchive && (
+              <button
+                type="button"
+                onClick={() => requestBulkAction('archive')}
+                className="min-h-[34px] rounded-[8px] border border-rose-400/50 bg-canvas px-3 text-[12.5px] font-semibold text-rose-400 hover:bg-rose-500/10 [html[data-theme='light']_&]:text-rose-700"
+              >
+                Bulk Archive
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setSelectedIds([])}
@@ -1183,13 +1205,13 @@ export default function AdminProjectsPage() {
                           <div className="inline-flex flex-nowrap items-center gap-1.5">
                             <PlacementSwitch
                               checked={Boolean(proj.featured)}
-                              disabled={isBusy || proj.status === 'archived'}
+                              disabled={isBusy || proj.status === 'archived' || !canFeature}
                               label="Home"
                               onToggle={() => handleToggleHomepage(proj)}
                             />
                             <PlacementSwitch
                               checked={Boolean(proj.showInHeroSlider)}
-                              disabled={isBusy || proj.status === 'archived'}
+                              disabled={isBusy || proj.status === 'archived' || !canFeature}
                               label="Hero"
                               onToggle={() => handleToggleHeroSlider(proj)}
                             />
@@ -1211,10 +1233,10 @@ export default function AdminProjectsPage() {
                             onPreview={() => setPreviewProject(proj)}
                             onDuplicate={() => handleDuplicate(proj)}
                             onTogglePublish={() => handleTogglePublish(proj)}
-                            onToggleHomepage={() => handleToggleHomepage(proj)}
-                            onToggleHeroSlider={() => handleToggleHeroSlider(proj)}
-                            onArchive={() => requestArchiveOrRestore(proj)}
-                            onDelete={() => requestDeleteProject(proj)}
+                            onToggleHomepage={canFeature ? () => handleToggleHomepage(proj) : undefined}
+                            onToggleHeroSlider={canFeature ? () => handleToggleHeroSlider(proj) : undefined}
+                            onArchive={canArchive ? () => requestArchiveOrRestore(proj) : undefined}
+                            onDelete={canDelete ? () => requestDeleteProject(proj) : undefined}
                           />
                         </td>
                       </tr>
@@ -1339,10 +1361,10 @@ export default function AdminProjectsPage() {
                         onPreview={() => setPreviewProject(proj)}
                         onDuplicate={() => handleDuplicate(proj)}
                         onTogglePublish={() => handleTogglePublish(proj)}
-                        onToggleHomepage={() => handleToggleHomepage(proj)}
-                        onToggleHeroSlider={() => handleToggleHeroSlider(proj)}
-                        onArchive={() => requestArchiveOrRestore(proj)}
-                        onDelete={() => requestDeleteProject(proj)}
+                        onToggleHomepage={canFeature ? () => handleToggleHomepage(proj) : undefined}
+                        onToggleHeroSlider={canFeature ? () => handleToggleHeroSlider(proj) : undefined}
+                        onArchive={canArchive ? () => requestArchiveOrRestore(proj) : undefined}
+                        onDelete={canDelete ? () => requestDeleteProject(proj) : undefined}
                       />
                     </div>
 
@@ -1366,13 +1388,13 @@ export default function AdminProjectsPage() {
                       <div className="flex flex-wrap items-center gap-1.5">
                         <PlacementSwitch
                           checked={Boolean(proj.featured)}
-                          disabled={isBusy || proj.status === 'archived'}
+                          disabled={isBusy || proj.status === 'archived' || !canFeature}
                           label="Homepage"
                           onToggle={() => handleToggleHomepage(proj)}
                         />
                         <PlacementSwitch
                           checked={Boolean(proj.showInHeroSlider)}
-                          disabled={isBusy || proj.status === 'archived'}
+                          disabled={isBusy || proj.status === 'archived' || !canFeature}
                           label="Hero Slider"
                           onToggle={() => handleToggleHeroSlider(proj)}
                         />
@@ -1471,6 +1493,9 @@ export default function AdminProjectsPage() {
         onUploadGallery={handleUploadGallery}
         onSubmit={handleFormSubmit}
         onClose={closeFormModal}
+        canArchive={canArchive}
+        canFeature={canFeature}
+        canReorder={canReorderProjects}
       />
 
       <ProjectPreviewModal

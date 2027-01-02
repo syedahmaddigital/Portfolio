@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useOutletContext } from 'react-router-dom'
+import { PERMISSIONS } from '../../config/rbac.js'
 import { adminMediaApi, broadcastSiteSync } from '../../services/adminCmsApi.js'
 import {
   adminInputCls,
@@ -18,7 +19,8 @@ function formatSize(bytes) {
 }
 
 export default function AdminMediaPage() {
-  const { token, overview, refreshData, notify } = useOutletContext()
+  const { token, can, overview, refreshData, notify } = useOutletContext()
+  const canDeleteMedia = typeof can === 'function' ? can(PERMISSIONS.MEDIA_DELETE) : true
   const [assets, setAssets] = useState([])
   const [stats, setStats] = useState({ total: 0, inUse: 0, unused: 0, totalBytes: 0 })
   const [loading, setLoading] = useState(true)
@@ -413,7 +415,7 @@ export default function AdminMediaPage() {
                   )}
                 </div>
 
-                <div className="grid grid-cols-3 gap-1.5 text-[12px] font-semibold">
+                <div className={`grid gap-1.5 text-[12px] font-semibold ${canDeleteMedia ? 'grid-cols-3' : 'grid-cols-2'}`}>
                   <button
                     type="button"
                     onClick={() => openPreview(asset)}
@@ -428,13 +430,15 @@ export default function AdminMediaPage() {
                   >
                     {copiedId === asset.id ? 'Copied!' : 'Copy URL'}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => requestDelete(asset)}
-                    className="min-h-[34px] rounded-[7px] border border-line text-rose-400 hover:border-rose-400/50 hover:bg-rose-500/10 [html[data-theme='light']_&]:text-rose-700"
-                  >
-                    Delete
-                  </button>
+                  {canDeleteMedia && (
+                    <button
+                      type="button"
+                      onClick={() => requestDelete(asset)}
+                      className="min-h-[34px] rounded-[7px] border border-line text-rose-400 hover:border-rose-400/50 hover:bg-rose-500/10 [html[data-theme='light']_&]:text-rose-700"
+                    >
+                      Delete
+                    </button>
+                  )}
                 </div>
               </div>
             </article>
@@ -562,7 +566,7 @@ export default function AdminMediaPage() {
                     >
                       Replace Image (Auto-Updates Everywhere)
                     </button>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className={`grid gap-2 ${canDeleteMedia ? 'grid-cols-2' : 'grid-cols-1'}`}>
                       <button
                         type="button"
                         onClick={() => handleCopy(selectedAsset)}
@@ -570,13 +574,15 @@ export default function AdminMediaPage() {
                       >
                         {copiedId === selectedAsset.id ? 'Copied!' : 'Copy URL'}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => requestDelete(selectedAsset)}
-                        className="min-h-[38px] rounded-[9px] border border-rose-400/40 text-[13px] font-semibold text-rose-400 hover:bg-rose-500/10 [html[data-theme='light']_&]:text-rose-700"
-                      >
-                        Delete File
-                      </button>
+                      {canDeleteMedia && (
+                        <button
+                          type="button"
+                          onClick={() => requestDelete(selectedAsset)}
+                          className="min-h-[38px] rounded-[9px] border border-rose-400/40 text-[13px] font-semibold text-rose-400 hover:bg-rose-500/10 [html[data-theme='light']_&]:text-rose-700"
+                        >
+                          Delete File
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>

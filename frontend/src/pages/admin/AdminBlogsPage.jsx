@@ -6,6 +6,7 @@ import {
   deleteAdminBlog,
   updateAdminBlog,
 } from '../../api.js'
+import { PERMISSIONS } from '../../config/rbac.js'
 import { adminMediaApi, broadcastSiteSync, getApiBase } from '../../services/adminCmsApi.js'
 import {
   BLOG_CATEGORIES,
@@ -56,7 +57,8 @@ const EMPTY_FORM = {
 }
 
 export default function AdminBlogsPage() {
-  const { token, overview, refreshData, notify, setUploadedAssets } = useOutletContext()
+  const { token, can, overview, refreshData, notify, setUploadedAssets } = useOutletContext()
+  const canDeleteBlog = typeof can === 'function' ? can(PERMISSIONS.BLOGS_DELETE) : true
   const [searchParams, setSearchParams] = useSearchParams()
   const [editorOpen, setEditorOpen] = useState(() => searchParams.get('new') === '1')
   const [editorTab, setEditorTab] = useState('content') // 'content' | 'seo'
@@ -403,13 +405,15 @@ export default function AdminBlogsPage() {
                 >
                   Edit
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmDelete(post)}
-                  className="rounded-[8px] border border-line px-2.5 py-1.5 text-rose-400 hover:border-rose-400/50 hover:bg-rose-500/10 [html[data-theme='light']_&]:text-rose-700"
-                >
-                  Delete
-                </button>
+                {canDeleteBlog && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(post)}
+                    className="rounded-[8px] border border-line px-2.5 py-1.5 text-rose-400 hover:border-rose-400/50 hover:bg-rose-500/10 [html[data-theme='light']_&]:text-rose-700"
+                  >
+                    Delete
+                  </button>
+                )}
               </div>
             </li>
           ))}
