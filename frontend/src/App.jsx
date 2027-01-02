@@ -63,6 +63,37 @@ const AdminMediaPage = lazy(() => import('./pages/admin/AdminMediaPage.jsx'))
 const AdminSettingsPage = lazy(() => import('./pages/admin/AdminSettingsPage.jsx'))
 const AdminSecurityPage = lazy(() => import('./pages/admin/AdminSecurityPage.jsx'))
 
+const SITE_CONFIG_CACHE_KEY = 'sa-site-config-cache'
+
+function readCachedSiteConfig() {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = window.localStorage.getItem(SITE_CONFIG_CACHE_KEY)
+    return raw ? JSON.parse(raw) : null
+  } catch {
+    return null
+  }
+}
+
+function writeCachedSiteConfig(cfg) {
+  if (typeof window === 'undefined' || !cfg) return
+  try {
+    window.localStorage.setItem(SITE_CONFIG_CACHE_KEY, JSON.stringify(cfg))
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+// Prefetch site config immediately at module load (before React mounts) so Maintenance Mode
+// is known right away instead of popping up mid-scroll after the homepage renders.
+const initialSiteConfigPromise =
+  typeof window !== 'undefined' && !window.location.pathname.startsWith('/admin')
+    ? Promise.race([
+        fetchSiteConfig(),
+        new Promise((resolve) => window.setTimeout(() => resolve(null), 2500)),
+      ])
+    : Promise.resolve(null)
+
 function RouteFallback() {
   return (
     <div
@@ -83,7 +114,14 @@ export default function App() {
   const [projects, setProjects] = useState(fallbackProjects)
   const [serviceCategoriesLive, setServiceCategoriesLive] = useState(fallbackServiceCategories)
   const [teamMembers, setTeamMembers] = useState(fallbackTeam)
-  const [siteConfig, setSiteConfig] = useState(null)
+  const [siteConfig, setSiteConfig] = useState(() => readCachedSiteConfig())
+  const [siteConfigChecked, setSiteConfigChecked] = useState(() => {
+    if (typeof window === 'undefined') return true
+    if (window.location.pathname.startsWith('/admin')) return true
+    // If cache already knows maintenanceMode is ON, render the maintenance screen immediately at 0ms
+    const cached = readCachedSiteConfig()
+    return Boolean(cached?.settings?.maintenanceMode)
+  })
   const [liveBlogs, setLiveBlogs] = useState([])
   const [menu, setMenu] = useState(false)
   const [scrolled, setScrolled] = useState(false)
@@ -140,8 +178,12 @@ export default function App() {
 
     const syncLiveSiteConfig = () => {
       fetchSiteConfig().then((cfg) => {
-        if (!alive || !cfg) return
-        setSiteConfig(cfg)
+        if (!alive) return
+        if (cfg) {
+          setSiteConfig(cfg)
+          writeCachedSiteConfig(cfg)
+        }
+        setSiteConfigChecked(true)
       })
     }
 
@@ -152,10 +194,21 @@ export default function App() {
       })
     }
 
+    // Consume module-level prefetched siteConfig first so initial boot resolves as fast as possible
+    initialSiteConfigPromise.then((cfg) => {
+      if (!alive) return
+      if (cfg) {
+        setSiteConfig(cfg)
+        writeCachedSiteConfig(cfg)
+        setSiteConfigChecked(true)
+      } else {
+        syncLiveSiteConfig()
+      }
+    })
+
     syncLiveProjects()
     syncLiveTeam()
     syncLiveServices()
-    syncLiveSiteConfig()
     syncLiveBlogs()
 
     const onVisibility = () => {
@@ -245,10 +298,43 @@ export default function App() {
   const siteSettings = siteConfig?.settings || null
   const isMaintenanceActive = Boolean(!isAdminRoute && siteSettings?.maintenanceMode)
 
+  useEffect(() => {
+    if (!isMaintenanceActive) return undefined
+    window.scrollTo({ top: 0, behavior: 'auto' })
+    document.documentElement.style.overflow = 'hidden'
+    document.body.style.overflow = 'hidden'
+    pauseScroll()
+    return () => {
+      document.documentElement.style.overflow = ''
+      document.body.style.overflow = ''
+      resumeScroll()
+    }
+  }, [isMaintenanceActive])
+
+  // Wait briefly on first public load until live site-config status is verified so Maintenance Mode
+  // never flashes mid-scroll after the homepage has already appeared.
+  if (!isAdminRoute && !siteConfigChecked) {
+    return (
+      <main
+        aria-label="Loading website"
+        className="fixed inset-0 z-[200] flex items-center justify-center bg-canvas px-4 text-foreground"
+      >
+        <img
+          src={siteSettings?.logo || '/sa-logo.png'}
+          alt=""
+          aria-hidden="true"
+          width="44"
+          height="44"
+          className="h-11 w-11 animate-pulse object-contain"
+        />
+      </main>
+    )
+  }
+
   if (isMaintenanceActive) {
     const waDigits = String(siteSettings?.whatsappNumber || '+923186887951').replace(/[^\d]/g, '')
     return (
-      <main className="flex min-h-screen items-center justify-center bg-canvas px-4 py-12 text-foreground">
+      <main className="fixed inset-0 z-[200] flex items-center justify-center overflow-y-auto bg-canvas px-4 py-12 text-foreground">
         <div className="w-full max-w-lg space-y-6 rounded-[18px] border border-line bg-surface p-7 text-center shadow-2xl sm:p-10">
           <img
             src={siteSettings?.logo || '/sa-logo.png'}

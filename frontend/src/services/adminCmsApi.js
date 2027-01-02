@@ -37,13 +37,21 @@ export const adminSiteConfigApi = {
       fallbackError: 'Could not load website settings.',
     })
   },
-  update(token, payload) {
-    return requestJson(`${API}/api/admin/site-config`, {
+  async update(token, payload) {
+    const res = await requestJson(`${API}/api/admin/site-config`, {
       method: 'PUT',
       token,
       body: payload,
       fallbackError: 'Could not save website settings.',
     })
+    if (typeof window !== 'undefined' && res?.config) {
+      try {
+        window.localStorage.setItem('sa-site-config-cache', JSON.stringify(res.config))
+      } catch {
+        // ignore storage errors
+      }
+    }
+    return res
   },
 }
 

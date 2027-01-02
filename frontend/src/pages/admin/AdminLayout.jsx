@@ -1,5 +1,5 @@
-import { Suspense, useCallback, useEffect, useState } from 'react'
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   completePasswordReset,
   fetchAdminOverview,
@@ -10,7 +10,7 @@ import {
 } from '../../api.js'
 import SEO from '../../components/ui/SEO.jsx'
 import { brand } from '../../data.js'
-import { ADMIN_TOKEN_KEY, adminInputCls } from './adminUtils.js'
+import { ADMIN_TOKEN_KEY, adminInputCls, formatAdminDate } from './adminUtils.js'
 
 function NavIcon({ id, className = 'h-[18px] w-[18px]' }) {
   switch (id) {
@@ -107,6 +107,8 @@ const ROUTE_TITLES = {
 
 export default function AdminLayout({ theme = 'dark', toggleTheme }) {
   const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const notifRef = useRef(null)
   const [token, setToken] = useState(() => {
     if (typeof window === 'undefined') return ''
     return window.sessionStorage.getItem(ADMIN_TOKEN_KEY) || ''
@@ -115,6 +117,8 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
   const [overview, setOverview] = useState(null)
   const [uploadedAssets, setUploadedAssets] = useState([])
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [notifOpen, setNotifOpen] = useState(false)
+  const [nowTs, setNowTs] = useState(() => Date.now())
   const [loading, setLoading] = useState(false)
   const [banner, setBanner] = useState({ type: '', text: '' })
 
@@ -155,6 +159,7 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
         ])
         setAdmin(profileRes.admin)
         setOverview(overviewRes)
+        setNowTs(Date.now())
       } catch (err) {
         if (
           err.message?.toLowerCase().includes('session') ||
@@ -179,6 +184,7 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
         if (!alive) return
         setAdmin(profileRes.admin)
         setOverview(overviewRes)
+        setNowTs(Date.now())
       })
       .catch((err) => {
         if (!alive) return
@@ -204,6 +210,51 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [sidebarOpen])
+
+  useEffect(() => {
+    if (!notifOpen) return undefined
+    const onPointerDown = (e) => {
+      if (notifRef.current && !notifRef.current.contains(e.target)) {
+        setNotifOpen(false)
+      }
+    }
+    const onKey = (e) => {
+      if (e.key === 'Escape') setNotifOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [notifOpen])
+
+  const unreadNotifications = useMemo(() => {
+    const msgs = (overview?.messages || []).filter((m) => !m.isSpam && m.status !== 'spam')
+    const newLeads = msgs.filter((m) => m.status === 'new').map((m) => ({
+      id: `lead-${m.id}`,
+      inquiryId: m.id,
+      type: 'lead',
+      title: `New inquiry from ${m.name}`,
+      subtitle: m.service || 'General Inquiry',
+      time: m.createdAt,
+    }))
+    const dueFollowups = msgs
+      .filter((m) => {
+        if (!m.followUpAt) return false
+        const t = new Date(m.followUpAt).getTime()
+        return !Number.isNaN(t) && t <= nowTs + 24 * 60 * 60 * 1000
+      })
+      .map((m) => ({
+        id: `fu-${m.id}`,
+        inquiryId: m.id,
+        type: 'followup',
+        title: `Follow-up due: ${m.name}`,
+        subtitle: m.followUpNote || m.service || 'Scheduled follow-up',
+        time: m.followUpAt,
+      }))
+    return [...newLeads, ...dueFollowups].slice(0, 8)
+  }, [overview?.messages, nowTs])
 
   const completeGateAuth = (data) => {
     if (typeof window !== 'undefined') {
@@ -614,50 +665,25 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
             </nav>
           </div>
 
-          <div className="shrink-0 space-y-1.5 border-t border-line p-3">
-            <div className="flex items-center justify-between gap-2 rounded-[9px] border border-line bg-surface/60 px-3 py-1.5 text-[12px]">
-              <span className="flex items-center gap-2 text-secondary">
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    overview?.system?.db === 'connected' ? 'bg-emerald-400' : 'bg-amber-400'
-                  }`}
-                />
-                <span>Database</span>
-              </span>
-              <span className="font-semibold text-foreground">
-                {overview?.system?.db === 'connected' ? 'Live' : 'Syncing'}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={toggleTheme}
-                className="min-h-[38px] rounded-[9px] border border-line px-2.5 text-[12.5px] font-medium text-secondary transition-colors hover:border-line-strong hover:text-foreground"
-              >
-                {theme === 'dark' ? 'Light Mode' : 'Dark Mode'}
-              </button>
-              <Link
-                to="/"
-                className="inline-flex min-h-[38px] items-center justify-center rounded-[9px] border border-line px-2.5 text-[12.5px] font-medium text-secondary transition-colors hover:border-line-strong hover:text-foreground"
-              >
-                View Website ↗
-              </Link>
-            </div>
-
+          <div className="shrink-0 border-t border-line p-3">
             <button
               type="button"
               onClick={clearSession}
-              className="min-h-[40px] w-full rounded-[9px] border border-line text-[13px] font-semibold text-rose-400 transition-colors hover:border-rose-400/50 hover:bg-rose-500/10 [html[data-theme='light']_&]:text-rose-700"
+              className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-[9px] border border-line text-[13px] font-semibold text-rose-400 transition-colors hover:border-rose-400/50 hover:bg-rose-500/10 [html[data-theme='light']_&]:text-rose-700"
             >
-              Sign Out
+              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" y1="12" x2="9" y2="12" />
+              </svg>
+              <span>Sign Out</span>
             </button>
           </div>
         </aside>
 
         {/* MAIN CONTENT SHELL + NESTED ROUTE OUTLET */}
         <div className="flex min-w-0 flex-1 flex-col lg:pl-[260px]">
-          <header className="sticky top-0 z-30 flex h-[68px] items-center justify-between gap-4 border-b border-line bg-canvas/95 px-4 backdrop-blur-md sm:px-6 lg:px-8">
+          <header className="sticky top-0 z-30 flex h-[68px] items-center justify-between gap-3 border-b border-line bg-canvas/95 px-4 backdrop-blur-md sm:px-6 lg:px-8">
             <div className="flex min-w-0 items-center gap-3">
               <button
                 type="button"
@@ -680,17 +706,152 @@ export default function AdminLayout({ theme = 'dark', toggleTheme }) {
               </div>
             </div>
 
-            <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
+            <div className="flex shrink-0 items-center gap-2">
+              {/* Live Website */}
+              <Link
+                to="/"
+                title="Open Live Website"
+                className="inline-flex h-[38px] items-center justify-center gap-1.5 rounded-[9px] border border-line-strong bg-surface/60 px-2.5 text-[12.5px] font-semibold text-foreground transition-colors hover:border-brand hover:text-accent-text sm:px-3.5"
+              >
+                <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M3.6 9h16.8M3.6 15h16.8M11.5 3a17 17 0 0 0 0 18M12.5 3a17 17 0 0 1 0 18" />
+                </svg>
+                <span className="hidden md:inline">Live Website</span>
+                <span aria-hidden="true" className="hidden text-[11px] opacity-80 md:inline">↗</span>
+              </Link>
+
+              {/* Notifications Bell + Popover */}
+              <div ref={notifRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setNotifOpen((v) => !v)}
+                  aria-label={`Notifications (${unreadNotifications.length})`}
+                  aria-expanded={notifOpen}
+                  title="Notifications"
+                  className="relative grid h-[38px] w-[38px] place-content-center rounded-[9px] border border-line-strong bg-surface/60 text-foreground transition-colors hover:border-brand hover:text-accent-text"
+                >
+                  <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                    <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                  </svg>
+                  {unreadNotifications.length > 0 && (
+                    <span className="absolute -top-1 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-brand px-1 text-[10px] font-extrabold text-navy tabular-nums">
+                      {unreadNotifications.length > 9 ? '9+' : unreadNotifications.length}
+                    </span>
+                  )}
+                </button>
+
+                {notifOpen && (
+                  <div
+                    role="dialog"
+                    aria-label="Notifications"
+                    className="absolute right-0 mt-2 w-[310px] overflow-hidden rounded-[13px] border border-line bg-surface shadow-[0_20px_50px_rgba(0,0,0,0.45)] sm:w-[340px]"
+                  >
+                    <div className="flex items-center justify-between border-b border-line bg-canvas/55 px-4 py-3">
+                      <p className="text-[12.5px] font-bold text-foreground">
+                        Notifications
+                        {unreadNotifications.length > 0 && (
+                          <span className="ml-1.5 rounded bg-brand/15 px-1.5 py-0.5 text-[11px] font-bold text-accent-text">
+                            {unreadNotifications.length}
+                          </span>
+                        )}
+                      </p>
+                      <Link
+                        to="/admin/inquiries"
+                        onClick={() => setNotifOpen(false)}
+                        className="text-[12px] font-semibold text-accent-text hover:underline"
+                      >
+                        View All →
+                      </Link>
+                    </div>
+
+                    {unreadNotifications.length === 0 ? (
+                      <div className="px-4 py-6 text-center text-[13px] text-secondary">
+                        All caught up — no new leads or overdue follow-ups right now.
+                      </div>
+                    ) : (
+                      <ul className="admin-scroll max-h-[300px] divide-y divide-line overflow-y-auto">
+                        {unreadNotifications.map((item) => (
+                          <li key={item.id}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setNotifOpen(false)
+                                navigate(`/admin/inquiries?id=${encodeURIComponent(item.inquiryId)}`)
+                              }}
+                              className="flex w-full items-start gap-2.5 px-4 py-3 text-left transition-colors hover:bg-canvas/60"
+                            >
+                              <span
+                                className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
+                                  item.type === 'followup' ? 'bg-amber-400' : 'bg-brand'
+                                }`}
+                              />
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-[13px] font-semibold text-foreground">
+                                  {item.title}
+                                </p>
+                                <p className="truncate text-[12px] text-secondary">{item.subtitle}</p>
+                                <p className="mt-0.5 text-[11px] text-secondary/80">
+                                  {formatAdminDate(item.time)}
+                                </p>
+                              </div>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Light / Dark Mode Toggle */}
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+                className="grid h-[38px] w-[38px] place-content-center rounded-[9px] border border-line-strong bg-surface/60 text-foreground transition-colors hover:border-brand hover:text-accent-text"
+              >
+                {theme === 'dark' ? (
+                  <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="4" />
+                    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+                  </svg>
+                ) : (
+                  <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                  </svg>
+                )}
+              </button>
+
+              {/* Refresh */}
               <button
                 type="button"
                 onClick={() => refreshData()}
                 disabled={loading}
-                className="min-h-[38px] rounded-[9px] border border-line-strong px-3.5 text-[13px] font-medium text-foreground transition-colors hover:bg-surface disabled:opacity-50"
+                aria-label="Refresh dashboard data"
+                title="Refresh"
+                className="inline-flex h-[38px] items-center justify-center gap-1.5 rounded-[9px] border border-line-strong px-2.5 text-[12.5px] font-medium text-foreground transition-colors hover:bg-surface disabled:opacity-50 sm:px-3"
               >
-                {loading ? 'Syncing...' : 'Refresh'}
+                <svg
+                  className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`}
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8" />
+                  <path d="M21 3v5h-5" />
+                </svg>
+                <span className="hidden sm:inline">{loading ? 'Syncing...' : 'Refresh'}</span>
               </button>
 
-              <div className="hidden items-center gap-2.5 rounded-[10px] border border-line bg-surface px-3 py-1.5 sm:flex">
+              {/* Admin Chip */}
+              <div className="hidden items-center gap-2.5 rounded-[10px] border border-line bg-surface px-3 py-1.5 xl:flex">
                 <span className="grid h-7 w-7 place-content-center rounded-md bg-brand text-[11px] font-extrabold text-navy">
                   SA
                 </span>
